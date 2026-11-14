@@ -4,3 +4,5 @@ class DomainError(Exception):
 
 class InvalidMessageError(DomainError):
     """Raised when a message breaks a message rule."""
+class InvalidConversationError(DomainError):
+    """Raised when a conversation breaks a conversation rule."""
