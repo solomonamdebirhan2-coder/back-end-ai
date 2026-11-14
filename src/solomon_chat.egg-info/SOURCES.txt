@@ -14,6 +14,7 @@ src/solomon_chat/application/__init__.py
 src/solomon_chat/data/__init__.py
 src/solomon_chat/data/repositories/__init__.py
 src/solomon_chat/domain/__init__.py
+src/solomon_chat/domain/conversation.py
 src/solomon_chat/domain/errors.py
 src/solomon_chat/domain/message.py
 src/solomon_chat/infrastructure/__init__.py
