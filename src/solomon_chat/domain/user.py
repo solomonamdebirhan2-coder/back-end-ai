@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from solomon_chat.domain.errors import InvalidUserError
 
 MAX_EMAIL_LENGTH = 254
+MAX_LOCAL_LENGTH = 64
 
 
 @dataclass
@@ -26,8 +27,8 @@ class User:
         if email.count("@") != 1 or any(c.isspace() for c in email):
             raise InvalidUserError("Invalid email address")
         local, domain = email.split("@")
-        if not local or "." not in domain:
+        if not local or len(local) > MAX_LOCAL_LENGTH:
             raise InvalidUserError("Invalid email address")
-        if domain.startswith(".") or domain.endswith("."):
+        if "." not in domain or domain.startswith(".") or domain.endswith("."):
             raise InvalidUserError("Invalid email address")
         return email

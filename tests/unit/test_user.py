@@ -47,3 +47,11 @@ def test_repr_does_not_show_password_hash():
 
 def test_user_error_is_a_domain_error():
     assert issubclass(InvalidUserError, DomainError)
+def test_local_part_of_64_is_allowed():
+    email = "a" * 64 + "@example.com"
+    assert make(email).email == email
+
+
+def test_local_part_of_65_is_rejected():
+    with pytest.raises(InvalidUserError):
+        make("a" * 65 + "@example.com")

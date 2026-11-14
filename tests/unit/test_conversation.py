@@ -77,3 +77,19 @@ def test_belongs_to_owner_only():
 
 def test_conversation_error_is_a_domain_error():
     assert issubclass(InvalidConversationError, DomainError)
+
+
+def test_conversation_accepts_200_messages():
+    c = make()
+    for _ in range(200):
+        c.add_message(Message(role="user", content="Hi"))
+    assert len(c.messages) == 200
+
+
+def test_message_number_201_is_rejected():
+    c = make()
+    for _ in range(200):
+        c.add_message(Message(role="user", content="Hi"))
+    with pytest.raises(InvalidConversationError):
+        c.add_message(Message(role="user", content="One more"))
+    assert len(c.messages) == 200
