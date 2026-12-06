@@ -21,11 +21,11 @@ services:
       - .env
     environment:
       ENVIRONMENT: production
-      ALLOWED_HOSTS: '["localhost","127.0.0.1"]'
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-[\"localhost\",\"127.0.0.1\"]}"
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-solomon_chat}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-solomon_chat}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
     ports:
-      - "8001:8000"
+      - "${API_BIND_ADDRESS:-127.0.0.1}:8001:8000"
     depends_on:
       db:
         condition: service_healthy

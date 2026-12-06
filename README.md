@@ -55,7 +55,7 @@ docker compose up --build -d
 docker compose logs -f api
 ```
 
-Open http://localhost:8001/docs. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.
+The API is bound to 127.0.0.1:8001 by default so it is not exposed directly to the public internet. Put it behind an HTTPS reverse proxy for remote access. Set API_BIND_ADDRESS=0.0.0.0 only when you intentionally need direct network exposure and have configured a firewall and TLS termination. The production container disables interactive API documentation. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.
 
 Stop the services with `docker compose down`. The PostgreSQL volume is retained. To permanently delete the database volume, use `docker compose down -v` (this deletes its data).
 

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.environment.strip().lower() == "production":
+            if self.database_url.strip().lower().startswith("sqlite"):
+                raise ValueError(
+                    "Production requires PostgreSQL or another server database"
+                )
             if not self.allowed_hosts or "*" in self.allowed_hosts:
                 raise ValueError("Configure explicit ALLOWED_HOSTS for production")
             if set(self.allowed_hosts) == {"localhost", "127.0.0.1", "testserver"}:
