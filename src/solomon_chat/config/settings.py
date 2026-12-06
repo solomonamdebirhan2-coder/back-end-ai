@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     ai_provider: str = "mock"
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-3-5-haiku-latest"
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-5.5"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.8-flash"
     max_message_chars: int = 4000
     max_messages_per_conversation: int = 200
 

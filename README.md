@@ -8,8 +8,8 @@ A modular AI chat backend built with **FastAPI**. This learning and portfolio pr
 - JWT bearer authentication
 - User-owned conversations and persistent message history
 - SQLite persistence through SQLAlchemy
-- AI provider interface with a local mock provider
-- Optional Anthropic provider adapter
+- Common asynchronous AI provider interface
+- Mock, Anthropic Claude, OpenAI GPT, and Google Gemini provider adapters
 - Server-sent events (SSE) for streaming responses
 - Message limits and basic usage records
 - Interactive API documentation at `/docs`
@@ -34,14 +34,24 @@ Routes do not contain SQL queries. Repositories own database access. AI SDKs sta
 
 ```powershell
 cd C:\Users\HP\projects\solomon-chat
-py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 uvicorn solomon_chat.main:app --reload --app-dir src
 ```
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The default `mock` provider works without an AI API key. For Anthropic, set `AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in your local `.env`.
+Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The default `mock` provider works without an AI API key.
+
+### Select an AI provider
+
+Set exactly one provider as active in your local `.env` using `AI_PROVIDER`:
+
+- `AI_PROVIDER=mock` — local demo; no external API call or key required.
+- `AI_PROVIDER=anthropic` — set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`.
+- `AI_PROVIDER=openai` — set `OPENAI_API_KEY` and optionally `OPENAI_MODEL`.
+- `AI_PROVIDER=gemini` — set `GEMINI_API_KEY` and optionally `GEMINI_MODEL`.
+
+Only the selected provider is initialized. Keep all API keys in the untracked local `.env` file. Never paste keys into chat or commit them to GitHub. Provider API usage may incur charges.
 
 ## API endpoints
 
@@ -75,10 +85,12 @@ Never commit `.env`, API keys, real user data, or database files. Change `JWT_SE
 - [x] FastAPI foundation and domain tests
 - [x] Registration, login, and JWT authentication
 - [x] Conversation and message persistence
-- [x] Provider interface and Anthropic adapter
+- [x] Common AI provider interface
+- [x] Anthropic Claude adapter
+- [x] OpenAI GPT adapter
+- [x] Google Gemini adapter
 - [x] Server-sent event streaming endpoint
 - [ ] PostgreSQL and Alembic migrations
-- [ ] OpenAI and Gemini adapters
 - [ ] Stronger rate limits and cost controls
 - [ ] Deployment, monitoring, and frontend
 - [ ] Voice, image understanding, and Amharic evaluation
