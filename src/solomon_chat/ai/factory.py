@@ -5,7 +5,7 @@ from solomon_chat.config.settings import get_settings
 
 def get_ai_provider() -> AIProvider:
     settings = get_settings()
-    provider = settings.ai_provider.lower()
+    provider = settings.ai_provider.strip().lower()
 
     if provider == "mock":
         return MockProvider()

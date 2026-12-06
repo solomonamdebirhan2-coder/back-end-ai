@@ -209,3 +209,34 @@ def test_gemini_client_uses_application_timeout_and_disables_retries(monkeypatch
     assert provider.model == "gemini-3.8-flash"
     assert captured["http_options"].timeout == 23000
     assert captured["http_options"].retry_options.attempts == 1
+
+@pytest.mark.parametrize(
+    ("provider", "module_name", "class_name"),
+    [
+        ("anthropic", "anthropic", "AnthropicProvider"),
+        ("openai", "openai", "OpenAIProvider"),
+        ("gemini", "gemini", "GeminiProvider"),
+    ],
+)
+def test_factory_selects_configured_provider_without_live_api_call(
+    monkeypatch, provider, module_name, class_name
+):
+    import importlib
+
+    settings = Settings(ai_provider=provider)
+    monkeypatch.setattr(factory, "get_settings", lambda: settings)
+
+    provider_module = importlib.import_module(
+        f"solomon_chat.ai.providers.{module_name}"
+    )
+    sentinel = object()
+    monkeypatch.setattr(provider_module, class_name, lambda: sentinel)
+
+    assert factory.get_ai_provider() is sentinel
+
+
+def test_factory_normalizes_provider_name_whitespace(monkeypatch):
+    monkeypatch.setattr(
+        factory, "get_settings", lambda: Settings(ai_provider=" mock ")
+    )
+    assert isinstance(factory.get_ai_provider(), MockProvider)
