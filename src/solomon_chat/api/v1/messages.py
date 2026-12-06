@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from solomon_chat.ai.factory import get_ai_provider
 from solomon_chat.api.dependencies import get_current_user
-from solomon_chat.application.services.chat import ChatService
+from solomon_chat.application.services.chat import AIProviderTimeoutError, ChatService
 from solomon_chat.config.settings import Settings, get_settings
 from solomon_chat.data.database import get_db
 from solomon_chat.data.models import MessageRecord, UsageRecord
@@ -109,7 +109,16 @@ async def send_message(
 
     usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
     try:
-        answer = await ChatService(provider).reply(context)
+        answer = await ChatService(
+            provider, timeout_seconds=settings.provider_timeout_seconds
+        ).reply(context)
+    except AIProviderTimeoutError as exc:
+        usage_repository.finish(
+            usage_attempt, status="failed", error_code="ProviderTimeout"
+        )
+        raise HTTPException(
+            status_code=504, detail="AI provider timed out. Please try again."
+        ) from exc
     except Exception as exc:
         usage_repository.finish(
             usage_attempt, status="failed", error_code=type(exc).__name__
@@ -171,7 +180,9 @@ async def stream_message(
     async def event_stream():
         chunks: list[str] = []
         try:
-            async for chunk in ChatService(provider).stream_reply(context):
+            async for chunk in ChatService(
+                provider, timeout_seconds=settings.provider_timeout_seconds
+            ).stream_reply(context):
                 chunks.append(chunk)
                 yield f"data: {json.dumps({'delta': chunk})}\n\n"
 
@@ -183,6 +194,11 @@ async def stream_message(
             MessageRepository(db).add_one(assistant_message)
             usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
+        except AIProviderTimeoutError:
+            usage_repository.finish(
+                usage_attempt, status="failed", error_code="ProviderTimeout"
+            )
+            yield f"data: {json.dumps({'error': 'AI provider timed out. Please try again.'})}\n\n"
         except Exception as exc:
             usage_repository.finish(
                 usage_attempt, status="failed", error_code=type(exc).__name__

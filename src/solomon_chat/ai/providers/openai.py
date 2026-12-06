@@ -13,7 +13,11 @@ class OpenAIProvider:
         if not settings.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY is not configured")
         self.model = settings.openai_model
-        self.client = AsyncOpenAI(api_key=settings.openai_api_key)
+        self.client = AsyncOpenAI(
+            api_key=settings.openai_api_key,
+            timeout=settings.provider_timeout_seconds,
+            max_retries=0,
+        )
 
     @staticmethod
     def _messages(messages: list[dict[str, str]]) -> list[dict[str, str]]:

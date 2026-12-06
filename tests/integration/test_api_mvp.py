@@ -1,7 +1,10 @@
+import asyncio
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from solomon_chat.api.v1 import messages as messages_api
+from solomon_chat.config.settings import Settings
 from solomon_chat.data.database import SessionLocal
 from solomon_chat.data.models import UsageRecord, UserRecord
 from solomon_chat.main import app
@@ -188,3 +191,39 @@ def test_usage_summary_requires_authentication():
     with TestClient(app) as client:
         response = client.get("/v1/usage")
         assert response.status_code == 401
+
+
+def test_chat_endpoint_returns_gateway_timeout_for_slow_provider(monkeypatch):
+    class SlowProvider:
+        name = "slow-test"
+        model = "slow-model"
+
+        async def generate(self, messages):
+            await asyncio.sleep(1.2)
+            return "too late"
+
+        async def stream(self, messages):
+            await asyncio.sleep(1.2)
+            yield "too late"
+
+    monkeypatch.setattr(messages_api, "get_ai_provider", lambda: SlowProvider())
+    monkeypatch.setattr(
+        messages_api, "get_settings",
+        lambda: Settings(provider_timeout_seconds=1),
+    )
+
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Provider timeout"},
+            headers=headers,
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "This provider will be slow"},
+            headers=headers,
+        )
+
+    assert response.status_code == 504
+    assert response.json()["detail"] == "AI provider timed out. Please try again."

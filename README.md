@@ -107,7 +107,7 @@ alembic history
 
 ## Usage guardrails
 
-The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Character counts are only a rough usage guardrail; they are not exact provider token or dollar-cost accounting.
+The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Character counts are only a rough usage guardrail; they are not exact provider token or dollar-cost accounting. Each AI response also has a 45-second total deadline by default (configurable with PROVIDER_TIMEOUT_SECONDS from 1 to 300). Timed-out requests return HTTP 504; streaming requests receive a timeout event. SDK retries are disabled for Anthropic and OpenAI so the application deadline stays predictable.
 
 ## Tests
 
@@ -133,6 +133,7 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [x] Database-backed per-user request and daily input quotas
 - [x] API liveness and database readiness checks
 - [x] Authenticated usage summary endpoint
+- [x] Provider response deadlines and timeout handling for normal and streaming requests
 - [ ] Exact provider token and cost accounting
 - [x] PostgreSQL Docker Compose configuration
 - [ ] PostgreSQL deployment verification

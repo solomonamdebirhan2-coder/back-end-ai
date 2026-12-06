@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 EXAMPLE_SECRET = "replace-with-a-long-random-secret-before-deployment"
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     max_requests_per_minute: int = 10
     max_daily_requests: int = 200
     max_daily_input_chars: int = 200000
+    provider_timeout_seconds: int = Field(default=45, ge=1, le=300)
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -13,7 +13,11 @@ class AnthropicProvider:
         if not settings.anthropic_api_key:
             raise RuntimeError("ANTHROPIC_API_KEY is not configured")
         self.model = settings.anthropic_model
-        self.client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        self.client = AsyncAnthropic(
+            api_key=settings.anthropic_api_key,
+            timeout=settings.provider_timeout_seconds,
+            max_retries=0,
+        )
 
     async def generate(self, messages: list[dict[str, str]]) -> str:
         system_messages = [m["content"] for m in messages if m["role"] == "system"]
