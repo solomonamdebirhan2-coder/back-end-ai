@@ -163,3 +163,30 @@ def test_rate_limit_counts_failed_provider_attempts():
         )
         assert response.status_code == 429
         assert "Request limit reached" in response.json()["detail"]
+
+
+def test_usage_summary_reports_the_authenticated_users_activity():
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations", json={"title": "Usage summary"}, headers=headers
+        ).json()
+        sent = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "Count this usage"},
+            headers=headers,
+        )
+        assert sent.status_code == 200
+
+        usage = client.get("/v1/usage", headers=headers)
+        assert usage.status_code == 200
+        body = usage.json()
+        assert body["requests_last_24_hours"] == 1
+        assert body["daily_requests_remaining"] == 199
+        assert body["input_chars_last_24_hours"] > 0
+
+
+def test_usage_summary_requires_authentication():
+    with TestClient(app) as client:
+        response = client.get("/v1/usage")
+        assert response.status_code == 401

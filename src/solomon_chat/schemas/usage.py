@@ -1,0 +1,13 @@
+from pydantic import BaseModel
+
+
+class UsageSummaryResponse(BaseModel):
+    requests_last_minute: int
+    requests_per_minute_limit: int
+    requests_remaining_this_minute: int
+    requests_last_24_hours: int
+    daily_request_limit: int
+    daily_requests_remaining: int
+    input_chars_last_24_hours: int
+    daily_input_char_limit: int
+    daily_input_chars_remaining: int

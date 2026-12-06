@@ -12,7 +12,7 @@ A modular AI chat backend built with **FastAPI**. This learning and portfolio pr
 - Common asynchronous AI provider interface
 - Mock, Anthropic Claude, OpenAI GPT, and Google Gemini provider adapters
 - Server-sent events (SSE) for streaming responses
-- Message limits, per-user request quotas, and success/failure usage records
+- Message limits, per-user request quotas, success/failure usage records, and a usage summary endpoint
 - Interactive API documentation at /docs
 
 ## Architecture
@@ -76,6 +76,7 @@ Only the selected provider is initialized. Keep all API keys in the untracked lo
 |---|---|---|
 | GET | /health | Liveness check |
 | GET | /ready | Database readiness check |
+| GET | /v1/usage | Your request and input-usage summary |
 | POST | /v1/auth/register | Create account |
 | POST | /v1/auth/login | Get access token |
 | POST | /v1/conversations | Create conversation |
@@ -131,6 +132,7 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [x] Initial Alembic migration
 - [x] Database-backed per-user request and daily input quotas
 - [x] API liveness and database readiness checks
+- [x] Authenticated usage summary endpoint
 - [ ] Exact provider token and cost accounting
 - [x] PostgreSQL Docker Compose configuration
 - [ ] PostgreSQL deployment verification
