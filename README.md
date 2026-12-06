@@ -74,7 +74,8 @@ Only the selected provider is initialized. Keep all API keys in the untracked lo
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | /health | Health check |
+| GET | /health | Liveness check |
+| GET | /ready | Database readiness check |
 | POST | /v1/auth/register | Create account |
 | POST | /v1/auth/login | Get access token |
 | POST | /v1/conversations | Create conversation |
@@ -129,6 +130,7 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [x] Server-sent event streaming endpoint
 - [x] Initial Alembic migration
 - [x] Database-backed per-user request and daily input quotas
+- [x] API liveness and database readiness checks
 - [ ] Exact provider token and cost accounting
 - [x] PostgreSQL Docker Compose configuration
 - [ ] PostgreSQL deployment verification
