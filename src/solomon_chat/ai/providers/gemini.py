@@ -23,6 +23,9 @@ class GeminiProvider:
             ),
         )
 
+    async def aclose(self) -> None:
+        self.client.close()
+
     @staticmethod
     def _contents(messages: list[dict[str, str]]) -> tuple[str | None, list[types.Content]]:
         system_messages = [
