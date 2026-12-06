@@ -15,9 +15,9 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     ai_provider: str = "mock"
     anthropic_api_key: str | None = None
-    anthropic_model: str = "claude-3-5-haiku-latest"
+    anthropic_model: str = "claude-sonnet-5"
     openai_api_key: str | None = None
-    openai_model: str = "gpt-5.5"
+    openai_model: str = "gpt-6.2-sol"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
     max_message_chars: int = 4000

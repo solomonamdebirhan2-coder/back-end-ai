@@ -8,11 +8,12 @@ A modular AI chat backend built with **FastAPI**. This learning and portfolio pr
 - JWT bearer authentication
 - User-owned conversations and persistent message history
 - SQLite persistence through SQLAlchemy
+- Alembic database migrations
 - Common asynchronous AI provider interface
 - Mock, Anthropic Claude, OpenAI GPT, and Google Gemini provider adapters
 - Server-sent events (SSE) for streaming responses
-- Message limits and basic usage records
-- Interactive API documentation at `/docs`
+- Basic message limits and usage records
+- Interactive API documentation at /docs
 
 ## Architecture
 
@@ -30,55 +31,74 @@ src/solomon_chat/
 
 Routes do not contain SQL queries. Repositories own database access. AI SDKs stay inside provider adapters. Secrets come from environment variables.
 
-## Run locally (Windows PowerShell)
+## Run locally (Windows CMD)
 
-```powershell
-cd C:\Users\HP\projects\solomon-chat
-.\.venv\Scripts\Activate.ps1
+```bat
+cd /d C:\Users\HP\projects\solomon-chat
+.venv\Scripts\activate.bat
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-uvicorn solomon_chat.main:app --reload --app-dir src
+copy .env.example .env
+alembic upgrade head
+python -m uvicorn solomon_chat.main:app --reload --app-dir src
 ```
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The default `mock` provider works without an AI API key.
+Open http://127.0.0.1:8000/docs. The default mock provider works without an AI API key.
 
-### Select an AI provider
+For a new local database, run migrations once before starting the API. The development startup also creates missing tables as a convenience; production deployments must run alembic upgrade head as a release step.
 
-Set exactly one provider as active in your local `.env` using `AI_PROVIDER`:
+## Run with Docker Compose (PostgreSQL)\n\nDocker Compose starts the FastAPI service and PostgreSQL. Set a unique JWT_SECRET_KEY and POSTGRES_PASSWORD in your private .env file before running it. The local setup already generated private values on this machine.\n\n```bat\ndocker compose up --build -d\ndocker compose logs -f api\n```\n\nOpen http://localhost:8000/docs. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.\n\nStop the services with `docker compose down`. The PostgreSQL volume is retained. To permanently delete the database volume, use `docker compose down -v` (this deletes its data).\n\n## Select an AI provider
 
-- `AI_PROVIDER=mock` — local demo; no external API call or key required.
-- `AI_PROVIDER=anthropic` — set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`.
-- `AI_PROVIDER=openai` — set `OPENAI_API_KEY` and optionally `OPENAI_MODEL`.
-- `AI_PROVIDER=gemini` — set `GEMINI_API_KEY` and optionally `GEMINI_MODEL`.
+Set exactly one provider as active in your local .env using AI_PROVIDER:
 
-Only the selected provider is initialized. Keep all API keys in the untracked local `.env` file. Never paste keys into chat or commit them to GitHub. Provider API usage may incur charges.
+- AI_PROVIDER=mock — local demo; no external API call or key required.
+- AI_PROVIDER=anthropic — set ANTHROPIC_API_KEY and optionally ANTHROPIC_MODEL.
+- AI_PROVIDER=openai — set OPENAI_API_KEY and optionally OPENAI_MODEL.
+- AI_PROVIDER=gemini — set GEMINI_API_KEY and optionally GEMINI_MODEL.
+
+Only the selected provider is initialized. Keep all API keys in the untracked local .env file. Never paste keys into chat or commit them to GitHub. Provider API usage may incur charges.
 
 ## API endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | Health check |
-| POST | `/v1/auth/register` | Create account |
-| POST | `/v1/auth/login` | Get access token |
-| POST | `/v1/conversations` | Create conversation |
-| GET | `/v1/conversations` | List your conversations |
-| GET | `/v1/conversations/{id}` | Get conversation |
-| DELETE | `/v1/conversations/{id}` | Delete conversation |
-| GET | `/v1/conversations/{id}/messages` | Read message history |
-| POST | `/v1/conversations/{id}/messages` | Send message and receive full response |
-| POST | `/v1/conversations/{id}/messages/stream` | Receive streamed SSE response |
+| GET | /health | Health check |
+| POST | /v1/auth/register | Create account |
+| POST | /v1/auth/login | Get access token |
+| POST | /v1/conversations | Create conversation |
+| GET | /v1/conversations | List your conversations |
+| GET | /v1/conversations/{id} | Get conversation |
+| DELETE | /v1/conversations/{id} | Delete conversation |
+| GET | /v1/conversations/{id}/messages | Read message history |
+| POST | /v1/conversations/{id}/messages | Send message and receive full response |
+| POST | /v1/conversations/{id}/messages/stream | Receive streamed SSE response |
 
-Protected endpoints require `Authorization: Bearer <access_token>`.
+Protected endpoints require Authorization: Bearer <access_token>.
+
+## Database migrations
+
+Create a migration after changing SQLAlchemy models:
+
+```bat
+alembic revision --autogenerate -m "describe the schema change"
+alembic upgrade head
+```
+
+Check the current migration:
+
+```bat
+alembic current
+alembic history
+```
 
 ## Tests
 
-```powershell
+```bat
 python -m pytest -q
 ```
 
 ## Security
 
-Never commit `.env`, API keys, real user data, or database files. Change `JWT_SECRET_KEY` before deployment. Use HTTPS and PostgreSQL in production. This MVP needs further security review before real-world deployment.
+Never commit .env, API keys, real user data, or database files. Change JWT_SECRET_KEY before deployment. Use HTTPS and PostgreSQL in production. Read docs/architecture/threat-list.md. This MVP still needs a security review before real-world deployment.
 
 ## Roadmap
 
@@ -90,7 +110,8 @@ Never commit `.env`, API keys, real user data, or database files. Change `JWT_SE
 - [x] OpenAI GPT adapter
 - [x] Google Gemini adapter
 - [x] Server-sent event streaming endpoint
-- [ ] PostgreSQL and Alembic migrations
+- [x] Initial Alembic migration
+- [x] PostgreSQL Docker Compose configuration\n- [ ] PostgreSQL deployment verification
 - [ ] Stronger rate limits and cost controls
 - [ ] Deployment, monitoring, and frontend
 - [ ] Voice, image understanding, and Amharic evaluation

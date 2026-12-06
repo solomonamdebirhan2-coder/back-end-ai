@@ -12,8 +12,12 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+*.egg-info/
 dist/
 build/
-*.egg-info/
 .ipynb_checkpoints/
 .DS_Store
+/Untitled*.ipynb
+/sol.py
+/git-practice.txt
+/docs/decisions/decision-log.mdcode

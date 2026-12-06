@@ -7,14 +7,17 @@ from solomon_chat.api.v1.router import api_router
 from solomon_chat.config.settings import get_settings
 from solomon_chat.data.database import create_tables
 
+settings = get_settings()
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    create_tables()
+    # Local convenience only. Production schema changes are applied with Alembic.
+    if settings.environment.lower() == "development":
+        create_tables()
     yield
 
 
-settings = get_settings()
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
