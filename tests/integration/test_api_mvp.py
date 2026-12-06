@@ -236,16 +236,20 @@ def test_chat_endpoint_returns_gateway_timeout_for_slow_provider(monkeypatch):
     assert response.json()["detail"] == "AI provider timed out. Please try again."
 
 
-def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
+def test_chat_endpoint_hides_provider_exception_details_and_logs_safe_metadata(monkeypatch, caplog):
+    class ProviderFailure(RuntimeError):
+        status_code = 503
+        code = "UNAVAILABLE"
+
     class BrokenProvider:
         name = "broken-test"
         model = "broken-model"
 
         async def generate(self, messages):
-            raise RuntimeError("private provider diagnostic")
+            raise ProviderFailure("private provider diagnostic")
 
         async def stream(self, messages):
-            raise RuntimeError("private provider diagnostic")
+            raise ProviderFailure("private provider diagnostic")
             yield ""
 
     monkeypatch.setattr(messages_api, "get_ai_provider", lambda: BrokenProvider())
@@ -266,6 +270,9 @@ def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
     assert response.status_code == 502
     assert response.json()["detail"] == "AI provider request failed"
     assert "private provider diagnostic" not in response.text
+    assert "status_code=503" in caplog.text
+    assert "provider_code=UNAVAILABLE" in caplog.text
+    assert "private provider diagnostic" not in caplog.text
 
 
 

@@ -27,6 +27,22 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/conversations", tags=["messages"])
 
 
+def _provider_error_metadata(exc: Exception) -> tuple[int | None, str | int | None]:
+    """Return safe upstream error identifiers without logging exception text."""
+    status_code = getattr(exc, "status_code", None)
+    if not isinstance(status_code, int):
+        response = getattr(exc, "response", None)
+        candidate = getattr(response, "status_code", None)
+        status_code = candidate if isinstance(candidate, int) else None
+
+    provider_code = getattr(exc, "code", None)
+    if not isinstance(provider_code, (str, int)):
+        provider_code = None
+    elif isinstance(provider_code, str):
+        provider_code = provider_code[:64]
+    return status_code, provider_code
+
+
 def estimate_cost_usd(
     input_tokens: int | None,
     output_tokens: int | None,
@@ -167,9 +183,10 @@ async def send_message(
             status_code=504, detail="AI provider timed out. Please try again."
         ) from exc
     except Exception as exc:
+        status_code, provider_code = _provider_error_metadata(exc)
         logger.warning(
-            "AI provider request failed: provider=%s error_type=%s",
-            provider.name, type(exc).__name__,
+            "AI provider request failed: provider=%s error_type=%s status_code=%s provider_code=%s",
+            provider.name, type(exc).__name__, status_code, provider_code,
         )
         usage_repository.finish(
             usage_attempt, status="failed", error_code=type(exc).__name__
@@ -287,9 +304,10 @@ async def stream_message(
             )
             yield f"data: {json.dumps({'error': 'AI provider timed out. Please try again.'})}\n\n"
         except Exception as exc:
+            status_code, provider_code = _provider_error_metadata(exc)
             logger.warning(
-                "AI provider stream failed: provider=%s error_type=%s",
-                provider.name, type(exc).__name__,
+                "AI provider stream failed: provider=%s error_type=%s status_code=%s provider_code=%s",
+                provider.name, type(exc).__name__, status_code, provider_code,
             )
             usage_repository.finish(
                 usage_attempt, status="failed", error_code=type(exc).__name__
