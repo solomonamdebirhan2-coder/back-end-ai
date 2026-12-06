@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import func, select
 
@@ -23,12 +24,14 @@ class UsageRepository:
         output_chars: int = 0,
         input_tokens: int | None = None,
         output_tokens: int | None = None,
+        cost_usd: Decimal | None = None,
         error_code: str | None = None,
     ) -> UsageRecord:
         record.status = status
         record.output_chars = output_chars
         record.input_tokens = input_tokens
         record.output_tokens = output_tokens
+        record.cost_usd = cost_usd
         record.error_code = error_code
         self.db.add(record)
         self.db.commit()
@@ -64,3 +67,17 @@ class UsageRepository:
         )
         input_tokens, output_tokens, unavailable = self.db.execute(statement).one()
         return int(input_tokens), int(output_tokens), int(unavailable)
+
+    def cost_summary_since(self, user_id: str, since: datetime) -> tuple[Decimal, int]:
+        statement = select(
+            func.coalesce(func.sum(UsageRecord.cost_usd), 0),
+            func.count().filter(
+                UsageRecord.status == "success",
+                UsageRecord.cost_usd.is_(None),
+            ),
+        ).where(
+            UsageRecord.user_id == user_id,
+            UsageRecord.created_at >= since,
+        )
+        total_cost, unavailable = self.db.execute(statement).one()
+        return Decimal(total_cost).normalize(), int(unavailable)

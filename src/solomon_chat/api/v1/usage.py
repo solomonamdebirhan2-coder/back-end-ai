@@ -33,6 +33,9 @@ def get_usage_summary(
     input_tokens, output_tokens, unavailable_token_usage = (
         repository.token_usage_since(user.id, now - timedelta(hours=24))
     )
+    estimated_cost, unavailable_cost = repository.cost_summary_since(
+        user.id, now - timedelta(hours=24)
+    )
 
     return UsageSummaryResponse(
         requests_last_minute=requests_last_minute,
@@ -53,4 +56,6 @@ def get_usage_summary(
         input_tokens_reported_last_24_hours=input_tokens,
         output_tokens_reported_last_24_hours=output_tokens,
         successful_requests_without_token_usage_last_24_hours=unavailable_token_usage,
+        estimated_cost_usd_reported_last_24_hours=estimated_cost,
+        successful_requests_without_cost_estimate_last_24_hours=unavailable_cost,
     )

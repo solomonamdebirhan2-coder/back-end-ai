@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 
 from pydantic import Field, model_validator
@@ -26,6 +27,8 @@ class Settings(BaseSettings):
     max_daily_requests: int = 200
     max_daily_input_chars: int = 200000
     provider_timeout_seconds: int = Field(default=45, ge=1, le=300)
+    input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
+    output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -43,6 +46,12 @@ class Settings(BaseSettings):
                 raise ValueError("Set a unique JWT_SECRET_KEY before production deployment")
             if len(self.jwt_secret_key) < 32:
                 raise ValueError("JWT_SECRET_KEY must be at least 32 characters")
+        if (self.input_cost_per_million_usd is None) != (
+            self.output_cost_per_million_usd is None
+        ):
+            raise ValueError(
+                "Configure both input and output token prices, or leave both unset"
+            )
         return self
 
 

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic import BaseModel
 
 
@@ -14,3 +16,5 @@ class UsageSummaryResponse(BaseModel):
     input_tokens_reported_last_24_hours: int
     output_tokens_reported_last_24_hours: int
     successful_requests_without_token_usage_last_24_hours: int
+    estimated_cost_usd_reported_last_24_hours: Decimal
+    successful_requests_without_cost_estimate_last_24_hours: int

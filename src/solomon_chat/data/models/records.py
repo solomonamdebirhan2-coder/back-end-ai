@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from solomon_chat.data.database import Base
@@ -64,6 +65,7 @@ class UsageRecord(Base):
     output_chars: Mapped[int] = mapped_column(Integer, default=0)
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8), nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), default="success", server_default="success", nullable=False
     )

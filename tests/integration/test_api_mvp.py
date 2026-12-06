@@ -1,4 +1,5 @@
 import asyncio
+from decimal import Decimal
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -189,6 +190,8 @@ def test_usage_summary_reports_the_authenticated_users_activity():
         assert body["input_tokens_reported_last_24_hours"] == 0
         assert body["output_tokens_reported_last_24_hours"] == 0
         assert body["successful_requests_without_token_usage_last_24_hours"] == 1
+        assert body["estimated_cost_usd_reported_last_24_hours"] == "0"
+        assert body["successful_requests_without_cost_estimate_last_24_hours"] == 1
 
 
 def test_usage_summary_requires_authentication():
@@ -281,6 +284,7 @@ def test_usage_summary_includes_provider_reported_token_counts():
                     output_chars=80,
                     input_tokens=123,
                     output_tokens=45,
+                    cost_usd=Decimal("0.00123"),
                     status="success",
                 )
             )
@@ -292,6 +296,8 @@ def test_usage_summary_includes_provider_reported_token_counts():
         assert body["input_tokens_reported_last_24_hours"] == 123
         assert body["output_tokens_reported_last_24_hours"] == 45
         assert body["successful_requests_without_token_usage_last_24_hours"] == 0
+        assert body["estimated_cost_usd_reported_last_24_hours"] == "0.00123"
+        assert body["successful_requests_without_cost_estimate_last_24_hours"] == 0
 
 
 def test_streaming_usage_saves_provider_reported_token_counts(monkeypatch):
@@ -308,6 +314,13 @@ def test_streaming_usage_saves_provider_reported_token_counts(monkeypatch):
 
     monkeypatch.setattr(
         messages_api, "get_ai_provider", lambda: TokenStreamProvider()
+    )
+    monkeypatch.setattr(
+        messages_api, "get_settings",
+        lambda: Settings(
+            input_cost_per_million_usd=Decimal("2"),
+            output_cost_per_million_usd=Decimal("8"),
+        ),
     )
 
     with TestClient(app) as client:
@@ -330,3 +343,5 @@ def test_streaming_usage_saves_provider_reported_token_counts(monkeypatch):
         assert body["input_tokens_reported_last_24_hours"] == 50
         assert body["output_tokens_reported_last_24_hours"] == 4
         assert body["successful_requests_without_token_usage_last_24_hours"] == 0
+        assert body["estimated_cost_usd_reported_last_24_hours"] == "0.000132"
+        assert body["successful_requests_without_cost_estimate_last_24_hours"] == 0

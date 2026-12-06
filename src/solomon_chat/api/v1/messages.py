@@ -1,5 +1,6 @@
 import json
 import logging
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -23,6 +24,26 @@ from solomon_chat.schemas.chat import ChatResponse, MessageCreate, MessageRespon
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/conversations", tags=["messages"])
+
+
+def estimate_cost_usd(
+    input_tokens: int | None,
+    output_tokens: int | None,
+    settings: Settings,
+) -> Decimal | None:
+    if (
+        input_tokens is None
+        or output_tokens is None
+        or settings.input_cost_per_million_usd is None
+        or settings.output_cost_per_million_usd is None
+    ):
+        return None
+
+    total = (
+        Decimal(input_tokens) * settings.input_cost_per_million_usd
+        + Decimal(output_tokens) * settings.output_cost_per_million_usd
+    )
+    return total / Decimal(1_000_000)
 
 
 def build_context(conversation, new_content: str) -> list[dict[str, str]]:
@@ -153,6 +174,9 @@ async def send_message(
         output_chars=len(answer),
         input_tokens=generation.input_tokens,
         output_tokens=generation.output_tokens,
+        cost_usd=estimate_cost_usd(
+            generation.input_tokens, generation.output_tokens, settings
+        ),
     )
 
     return ChatResponse(
@@ -230,6 +254,9 @@ async def stream_message(
                 output_chars=len(answer),
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
+                cost_usd=estimate_cost_usd(
+                    input_tokens, output_tokens, settings
+                ),
             )
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
         except AIProviderTimeoutError:
