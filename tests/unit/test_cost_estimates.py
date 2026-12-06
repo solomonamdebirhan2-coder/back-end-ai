@@ -42,3 +42,8 @@ def test_token_prices_cannot_be_negative():
             input_cost_per_million_usd=Decimal("-1"),
             output_cost_per_million_usd=Decimal("2"),
         )
+
+
+def test_daily_cost_limit_requires_both_token_prices():
+    with pytest.raises(ValidationError):
+        Settings(max_daily_estimated_cost_usd=Decimal("5"))

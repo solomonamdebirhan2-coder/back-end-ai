@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     provider_timeout_seconds: int = Field(default=45, ge=1, le=300)
     input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
+    max_daily_estimated_cost_usd: Decimal | None = Field(default=None, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -51,6 +52,13 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "Configure both input and output token prices, or leave both unset"
+            )
+        if self.max_daily_estimated_cost_usd is not None and (
+            self.input_cost_per_million_usd is None
+            or self.output_cost_per_million_usd is None
+        ):
+            raise ValueError(
+                "A daily estimated-cost limit requires both token prices"
             )
         return self
 

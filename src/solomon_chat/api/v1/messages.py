@@ -75,6 +75,20 @@ def enforce_usage_limits(
     if used_chars + input_chars > settings.max_daily_input_chars:
         raise HTTPException(status_code=429, detail="Daily input limit reached.")
 
+    if settings.max_daily_estimated_cost_usd is not None:
+        spent, unavailable_cost = repository.cost_summary_since(
+            user_id, day_ago
+        )
+        if unavailable_cost:
+            raise HTTPException(
+                status_code=503,
+                detail="Daily cost limit cannot be enforced because prior usage has no cost estimate.",
+            )
+        if spent >= settings.max_daily_estimated_cost_usd:
+            raise HTTPException(
+                status_code=429, detail="Daily estimated cost limit reached."
+            )
+
 
 def create_usage_attempt(
     repository: UsageRepository,

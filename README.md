@@ -107,7 +107,7 @@ alembic history
 
 ## Usage guardrails
 
-The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Character counts are only a rough usage guardrail. Anthropic, OpenAI, and Gemini responses (including streaming) store provider-reported input/output token counts. Mock responses have no provider token counts, and unavailable values are reported separately. Optional cost estimates use INPUT_COST_PER_MILLION_USD and OUTPUT_COST_PER_MILLION_USD for the active model. Set both from the provider's current pricing page; leave both unset to disable cost estimates. These are estimates, not invoices, and the current schema does not separately price cached or other special token categories. Each AI response also has a 45-second total deadline by default (configurable with PROVIDER_TIMEOUT_SECONDS from 1 to 300). Timed-out requests return HTTP 504; streaming requests receive a timeout event. SDK retries are disabled for Anthropic and OpenAI so the application deadline stays predictable. Provider failures return generic client-safe messages; logs record provider and error type without printing raw exception details.
+The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Character counts are only a rough usage guardrail. Anthropic, OpenAI, and Gemini responses (including streaming) store provider-reported input/output token counts. Mock responses have no provider token counts, and unavailable values are reported separately. Optional cost estimates use INPUT_COST_PER_MILLION_USD and OUTPUT_COST_PER_MILLION_USD for the active model. Set both from the provider's current pricing page; leave both unset to disable cost estimates. You can optionally set MAX_DAILY_ESTIMATED_COST_USD to block new requests after the recorded daily estimate reaches that threshold. Because a request's final cost is known only after it completes, a single request can take the total above the threshold. These are estimates, not invoices, and the current schema does not separately price cached or other special token categories. Each AI response also has a 45-second total deadline by default (configurable with PROVIDER_TIMEOUT_SECONDS from 1 to 300). Timed-out requests return HTTP 504; streaming requests receive a timeout event. SDK retries are disabled for Anthropic and OpenAI so the application deadline stays predictable. Provider failures return generic client-safe messages; logs record provider and error type without printing raw exception details.
 
 ## Tests
 
@@ -136,7 +136,8 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [x] Provider response deadlines and timeout handling for normal and streaming requests
 - [x] Provider-reported token accounting for normal and streaming responses
 - [x] Optional model-specific estimated cost tracking using configured token rates
-- [ ] Token-based cost limits and richer cached/reasoning-token pricing
+- [x] Optional daily estimated-cost threshold
+- [ ] Hard pre-request cost reservation and richer cached/reasoning-token pricing
 - [x] PostgreSQL Docker Compose configuration
 - [ ] PostgreSQL deployment verification
 - [ ] Stronger rate limits and cost controls

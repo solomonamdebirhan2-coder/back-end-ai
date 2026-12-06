@@ -345,3 +345,49 @@ def test_streaming_usage_saves_provider_reported_token_counts(monkeypatch):
         assert body["successful_requests_without_token_usage_last_24_hours"] == 0
         assert body["estimated_cost_usd_reported_last_24_hours"] == "0.000132"
         assert body["successful_requests_without_cost_estimate_last_24_hours"] == 0
+
+
+def test_daily_estimated_cost_limit_blocks_requests_at_budget(monkeypatch):
+    with TestClient(app) as client:
+        email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Daily cost limit"},
+            headers=headers,
+        ).json()
+
+        with SessionLocal() as db:
+            user = db.query(UserRecord).filter_by(email=email).one()
+            db.add(
+                UsageRecord(
+                    id=str(uuid4()),
+                    user_id=user.id,
+                    provider="openai",
+                    model="test-model",
+                    input_chars=10,
+                    output_chars=10,
+                    input_tokens=100,
+                    output_tokens=100,
+                    cost_usd=Decimal("1.25"),
+                    status="success",
+                )
+            )
+            db.commit()
+
+        monkeypatch.setattr(
+            messages_api,
+            "get_settings",
+            lambda: Settings(
+                input_cost_per_million_usd=Decimal("2"),
+                output_cost_per_million_usd=Decimal("8"),
+                max_daily_estimated_cost_usd=Decimal("1"),
+            ),
+        )
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "This should be blocked by the daily budget"},
+            headers=headers,
+        )
+
+    assert response.status_code == 429
+    assert response.json()["detail"] == "Daily estimated cost limit reached."
