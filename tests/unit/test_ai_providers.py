@@ -128,3 +128,80 @@ def test_gemini_generation_captures_provider_token_usage():
         assert result.output_tokens == 9
 
     asyncio.run(run())
+
+
+def test_anthropic_client_uses_application_timeout_without_sdk_retries(monkeypatch):
+    from types import SimpleNamespace
+
+    from solomon_chat.ai.providers import anthropic as module
+
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        module, "get_settings",
+        lambda: Settings(
+            anthropic_api_key="test-key",
+            provider_timeout_seconds=17,
+        ),
+    )
+    monkeypatch.setattr(module, "AsyncAnthropic", FakeClient)
+
+    provider = module.AnthropicProvider()
+
+    assert provider.model == "claude-sonnet-5"
+    assert captured["timeout"] == 17
+    assert captured["max_retries"] == 0
+
+
+def test_openai_client_uses_application_timeout_without_sdk_retries(monkeypatch):
+    from solomon_chat.ai.providers import openai as module
+
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        module, "get_settings",
+        lambda: Settings(
+            openai_api_key="test-key",
+            provider_timeout_seconds=19,
+        ),
+    )
+    monkeypatch.setattr(module, "AsyncOpenAI", FakeClient)
+
+    provider = module.OpenAIProvider()
+
+    assert provider.model == "gpt-6.2-sol"
+    assert captured["timeout"] == 19
+    assert captured["max_retries"] == 0
+
+
+def test_gemini_client_uses_application_timeout_and_disables_retries(monkeypatch):
+    from solomon_chat.ai.providers import gemini as module
+
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        module, "get_settings",
+        lambda: Settings(
+            gemini_api_key="test-key",
+            provider_timeout_seconds=23,
+        ),
+    )
+    monkeypatch.setattr(module.genai, "Client", FakeClient)
+
+    provider = module.GeminiProvider()
+
+    assert provider.model == "gemini-3.8-flash"
+    assert captured["http_options"].timeout == 23000
+    assert captured["http_options"].retry_options.attempts == 1

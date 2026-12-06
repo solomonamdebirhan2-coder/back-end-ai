@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from decimal import Decimal
@@ -273,6 +274,12 @@ async def stream_message(
                 ),
             )
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
+        except asyncio.CancelledError:
+            logger.info("AI provider stream cancelled: provider=%s", provider.name)
+            usage_repository.finish(
+                usage_attempt, status="failed", error_code="StreamCancelled"
+            )
+            raise
         except AIProviderTimeoutError:
             logger.warning("AI provider stream timed out: provider=%s", provider.name)
             usage_repository.finish(

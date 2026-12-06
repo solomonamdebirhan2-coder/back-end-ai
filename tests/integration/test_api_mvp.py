@@ -454,3 +454,54 @@ def test_successful_login_clears_email_failure_count(monkeypatch):
 
     assert successful.status_code == 200
     assert next_failure.status_code == 401
+
+
+
+def test_streaming_endpoint_reports_timeout_and_records_failed_usage(monkeypatch):
+    class SlowStreamProvider:
+        name = "slow-stream-test"
+        model = "slow-stream-model"
+
+        async def generate(self, messages):
+            raise NotImplementedError
+
+        async def stream(self, messages):
+            yield StreamEvent(text="partial response")
+            await asyncio.sleep(1.2)
+            yield StreamEvent(text="too late")
+
+    monkeypatch.setattr(
+        messages_api, "get_ai_provider", lambda: SlowStreamProvider()
+    )
+    monkeypatch.setattr(
+        messages_api, "get_settings",
+        lambda: Settings(provider_timeout_seconds=1),
+    )
+
+    with TestClient(app) as client:
+        email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Streaming provider timeout"},
+            headers=headers,
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages/stream",
+            json={"content": "This stream will time out"},
+            headers=headers,
+        )
+
+        assert response.status_code == 200
+        assert "partial response" in response.text
+        assert "AI provider timed out. Please try again." in response.text
+        assert "too late" not in response.text
+
+        with SessionLocal() as db:
+            user = db.query(UserRecord).filter_by(email=email).one()
+            failed_attempt = (
+                db.query(UsageRecord)
+                .filter_by(user_id=user.id, provider="slow-stream-test")
+                .one()
+            )
+            assert failed_attempt.status == "failed"
+            assert failed_attempt.error_code == "ProviderTimeout"

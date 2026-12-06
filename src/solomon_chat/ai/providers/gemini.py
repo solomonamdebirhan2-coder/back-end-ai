@@ -15,7 +15,13 @@ class GeminiProvider:
         if not settings.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured")
         self.model = settings.gemini_model
-        self.client = genai.Client(api_key=settings.gemini_api_key)
+        self.client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=settings.provider_timeout_seconds * 1000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     @staticmethod
     def _contents(messages: list[dict[str, str]]) -> tuple[str | None, list[types.Content]]:
