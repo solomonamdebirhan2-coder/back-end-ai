@@ -227,3 +227,35 @@ def test_chat_endpoint_returns_gateway_timeout_for_slow_provider(monkeypatch):
 
     assert response.status_code == 504
     assert response.json()["detail"] == "AI provider timed out. Please try again."
+
+
+def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
+    class BrokenProvider:
+        name = "broken-test"
+        model = "broken-model"
+
+        async def generate(self, messages):
+            raise RuntimeError("private provider diagnostic")
+
+        async def stream(self, messages):
+            raise RuntimeError("private provider diagnostic")
+            yield ""
+
+    monkeypatch.setattr(messages_api, "get_ai_provider", lambda: BrokenProvider())
+
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Provider error"},
+            headers=headers,
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "Trigger a provider error"},
+            headers=headers,
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "AI provider request failed"
+    assert "private provider diagnostic" not in response.text

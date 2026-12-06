@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -8,7 +9,10 @@ from sqlalchemy.orm import Session
 
 from solomon_chat.ai.factory import get_ai_provider
 from solomon_chat.api.dependencies import get_current_user
-from solomon_chat.application.services.chat import AIProviderTimeoutError, ChatService
+from solomon_chat.application.services.chat import (
+    AIProviderTimeoutError,
+    ChatService,
+)
 from solomon_chat.config.settings import Settings, get_settings
 from solomon_chat.data.database import get_db
 from solomon_chat.data.models import MessageRecord, UsageRecord
@@ -17,6 +21,7 @@ from solomon_chat.data.repositories.messages import MessageRepository
 from solomon_chat.data.repositories.usage import UsageRepository
 from solomon_chat.schemas.chat import ChatResponse, MessageCreate, MessageResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/conversations", tags=["messages"])
 
 
@@ -105,6 +110,10 @@ async def send_message(
     try:
         provider = get_ai_provider()
     except Exception as exc:
+        logger.warning(
+            "AI provider initialization failed: provider=%s error_type=%s",
+            settings.ai_provider, type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
 
     usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
@@ -113,6 +122,7 @@ async def send_message(
             provider, timeout_seconds=settings.provider_timeout_seconds
         ).reply(context)
     except AIProviderTimeoutError as exc:
+        logger.warning("AI provider timed out: provider=%s", provider.name)
         usage_repository.finish(
             usage_attempt, status="failed", error_code="ProviderTimeout"
         )
@@ -120,6 +130,10 @@ async def send_message(
             status_code=504, detail="AI provider timed out. Please try again."
         ) from exc
     except Exception as exc:
+        logger.warning(
+            "AI provider request failed: provider=%s error_type=%s",
+            provider.name, type(exc).__name__,
+        )
         usage_repository.finish(
             usage_attempt, status="failed", error_code=type(exc).__name__
         )
@@ -169,6 +183,10 @@ async def stream_message(
     try:
         provider = get_ai_provider()
     except Exception as exc:
+        logger.warning(
+            "AI provider initialization failed: provider=%s error_type=%s",
+            settings.ai_provider, type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
 
     usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
@@ -195,11 +213,16 @@ async def stream_message(
             usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
         except AIProviderTimeoutError:
+            logger.warning("AI provider stream timed out: provider=%s", provider.name)
             usage_repository.finish(
                 usage_attempt, status="failed", error_code="ProviderTimeout"
             )
             yield f"data: {json.dumps({'error': 'AI provider timed out. Please try again.'})}\n\n"
         except Exception as exc:
+            logger.warning(
+                "AI provider stream failed: provider=%s error_type=%s",
+                provider.name, type(exc).__name__,
+            )
             usage_repository.finish(
                 usage_attempt, status="failed", error_code=type(exc).__name__
             )
