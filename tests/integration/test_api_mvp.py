@@ -2,6 +2,8 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from solomon_chat.data.database import SessionLocal
+from solomon_chat.data.models import UsageRecord, UserRecord
 from solomon_chat.main import app
 
 
@@ -127,10 +129,6 @@ def test_whitespace_only_conversation_title_is_rejected():
             "/v1/conversations", json={"title": "   "}, headers=headers
         )
         assert response.status_code == 422
-
-
-from solomon_chat.data.database import SessionLocal
-from solomon_chat.data.models import UsageRecord, UserRecord
 
 
 def test_rate_limit_counts_failed_provider_attempts():
