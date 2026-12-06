@@ -12,6 +12,7 @@ from solomon_chat.api.health import router as health_router
 from solomon_chat.api.v1.router import api_router
 from solomon_chat.config.settings import get_settings
 from solomon_chat.data.database import create_tables
+from solomon_chat.ai.factory import close_ai_providers
 
 settings = get_settings()
 logger = logging.getLogger("solomon_chat.http")
@@ -23,7 +24,10 @@ async def lifespan(_app: FastAPI):
     # Local convenience only. Production schema changes are applied with Alembic.
     if settings.environment.strip().lower() == "development":
         create_tables()
-    yield
+    try:
+        yield
+    finally:
+        await close_ai_providers()
 
 
 is_production = settings.environment.strip().lower() == "production"

@@ -236,16 +236,20 @@ def test_chat_endpoint_returns_gateway_timeout_for_slow_provider(monkeypatch):
     assert response.json()["detail"] == "AI provider timed out. Please try again."
 
 
-def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
+def test_chat_endpoint_hides_provider_exception_details_and_logs_safe_metadata(monkeypatch, caplog):
+    class ProviderFailure(RuntimeError):
+        status_code = 503
+        code = "UNAVAILABLE"
+
     class BrokenProvider:
         name = "broken-test"
         model = "broken-model"
 
         async def generate(self, messages):
-            raise RuntimeError("private provider diagnostic")
+            raise ProviderFailure("private provider diagnostic")
 
         async def stream(self, messages):
-            raise RuntimeError("private provider diagnostic")
+            raise ProviderFailure("private provider diagnostic")
             yield ""
 
     monkeypatch.setattr(messages_api, "get_ai_provider", lambda: BrokenProvider())
@@ -266,6 +270,9 @@ def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
     assert response.status_code == 502
     assert response.json()["detail"] == "AI provider request failed"
     assert "private provider diagnostic" not in response.text
+    assert "status_code=503" in caplog.text
+    assert "provider_code=UNAVAILABLE" in caplog.text
+    assert "private provider diagnostic" not in caplog.text
 
 
 
@@ -505,3 +512,57 @@ def test_streaming_endpoint_reports_timeout_and_records_failed_usage(monkeypatch
             )
             assert failed_attempt.status == "failed"
             assert failed_attempt.error_code == "ProviderTimeout"
+
+
+def test_stream_failure_after_partial_output_does_not_save_incomplete_answer(
+    monkeypatch,
+):
+    class InterruptedProvider:
+        name = "interrupted-stream-test"
+        model = "interrupted-model"
+
+        async def generate(self, messages):
+            raise NotImplementedError
+
+        async def stream(self, messages):
+            yield StreamEvent(text="partial answer")
+            raise RuntimeError("private stream diagnostic")
+
+    monkeypatch.setattr(
+        messages_api, "get_ai_provider", lambda: InterruptedProvider()
+    )
+
+    with TestClient(app) as client:
+        email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Interrupted stream"},
+            headers=headers,
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages/stream",
+            json={"content": "Test interrupted streaming"},
+            headers=headers,
+        )
+
+        assert response.status_code == 200
+        assert "partial answer" in response.text
+        assert "AI response interrupted" in response.text
+        assert "private stream diagnostic" not in response.text
+
+        history = client.get(
+            f"/v1/conversations/{conversation['id']}/messages",
+            headers=headers,
+        )
+        assert history.status_code == 200
+        assert [message["role"] for message in history.json()] == ["user"]
+
+        with SessionLocal() as db:
+            user = db.query(UserRecord).filter_by(email=email).one()
+            failed_attempt = (
+                db.query(UsageRecord)
+                .filter_by(user_id=user.id, provider="interrupted-stream-test")
+                .one()
+            )
+            assert failed_attempt.status == "failed"
+            assert failed_attempt.error_code == "RuntimeError"
