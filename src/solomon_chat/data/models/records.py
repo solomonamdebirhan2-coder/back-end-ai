@@ -71,3 +71,13 @@ class UsageRecord(Base):
     )
     error_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class LoginAttemptRecord(Base):
+    __tablename__ = "login_attempts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    email_fingerprint: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    ip_fingerprint: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    succeeded: Mapped[bool] = mapped_column(default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

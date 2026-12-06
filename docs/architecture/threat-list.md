@@ -4,7 +4,7 @@ This is an initial engineering checklist, not a completed security audit.
 
 | Threat | Risk | Current mitigation | Remaining work |
 |---|---|---|---|
-| Password disclosure | Account takeover | Argon2 password hashing; plaintext passwords are not stored | Add login throttling and password reset flow |
+| Password disclosure | Account takeover | Argon2 password hashing; database-backed failed-login throttling by email and source IP | Add password reset flow and broader account recovery protections |
 | Token theft | Unauthorized API access | Short-lived JWT access tokens | Add refresh-token rotation and revocation |
 | Cross-user data access | Private chat exposure | Conversation queries are scoped to the authenticated owner | Add broader authorization tests for every endpoint |
 | Secret leakage | Provider account compromise | .env is ignored by Git; example file contains placeholders | Rotate any key that was ever committed or shared |
@@ -19,7 +19,7 @@ This is an initial engineering checklist, not a completed security audit.
 - Use PostgreSQL with a least-privilege database account.
 - Run Alembic migrations as a deployment step.
 - Use a strong unique JWT secret from a secret manager.
-- Enforce HTTPS and trusted-host/origin settings at the deployment layer.
+- Enforce HTTPS and trusted-host/origin settings at the deployment layer. Configure trusted proxy addresses explicitly; never trust arbitrary forwarded-IP headers.
 - Add distributed IP/user rate limiting (for example, with Redis).
 - Track provider-reported tokens and configure current model-specific estimated prices; estimates are not invoices and cached/reasoning token categories need separate pricing review.
 - Keep provider timeouts enabled and configure the optional daily estimated-cost threshold; add hard pre-request budget reservation before production.

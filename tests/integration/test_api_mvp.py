@@ -391,3 +391,66 @@ def test_daily_estimated_cost_limit_blocks_requests_at_budget(monkeypatch):
 
     assert response.status_code == 429
     assert response.json()["detail"] == "Daily estimated cost limit reached."
+
+
+def test_login_is_throttled_after_configured_failed_attempts(monkeypatch):
+    from solomon_chat.api.v1 import auth as auth_api
+
+    monkeypatch.setattr(
+        auth_api,
+        "get_settings",
+        lambda: Settings(
+            max_login_attempts_per_email=2,
+            max_login_attempts_per_ip=50,
+        ),
+    )
+
+    with TestClient(app, client=("192.0.2.40", 54320)) as client:
+        email, _headers = register(client)
+        for _ in range(2):
+            failed = client.post(
+                "/v1/auth/login",
+                json={"email": email, "password": "incorrect-password"},
+            )
+            assert failed.status_code == 401
+
+        blocked = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+        )
+
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "900"
+    assert blocked.json()["detail"] == "Too many login attempts. Try again later."
+
+
+def test_successful_login_clears_email_failure_count(monkeypatch):
+    from solomon_chat.api.v1 import auth as auth_api
+
+    monkeypatch.setattr(
+        auth_api,
+        "get_settings",
+        lambda: Settings(
+            max_login_attempts_per_email=2,
+            max_login_attempts_per_ip=50,
+        ),
+    )
+
+    with TestClient(app, client=("192.0.2.41", 54321)) as client:
+        email, _headers = register(client)
+        client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+        )
+
+        successful = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "safe-password-123"},
+        )
+        next_failure = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+        )
+
+    assert successful.status_code == 200
+    assert next_failure.status_code == 401

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     max_daily_estimated_cost_usd: Decimal | None = Field(default=None, gt=0)
+    max_login_attempts_per_email: int = Field(default=5, ge=1, le=50)
+    max_login_attempts_per_ip: int = Field(default=20, ge=1, le=200)
+    login_rate_window_minutes: int = Field(default=15, ge=1, le=1440)
 
     model_config = SettingsConfigDict(
         env_file=".env",
