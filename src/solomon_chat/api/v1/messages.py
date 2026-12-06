@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from solomon_chat.ai.factory import get_ai_provider
 from solomon_chat.api.dependencies import get_current_user
 from solomon_chat.application.services.chat import ChatService
-from solomon_chat.config.settings import get_settings
+from solomon_chat.config.settings import Settings, get_settings
 from solomon_chat.data.database import get_db
 from solomon_chat.data.models import MessageRecord, UsageRecord
 from solomon_chat.data.repositories.conversations import ConversationRepository
@@ -26,6 +27,44 @@ def build_context(conversation, new_content: str) -> list[dict[str, str]]:
     ]
     context.append({"role": "user", "content": new_content})
     return context
+
+
+def enforce_usage_limits(
+    repository: UsageRepository,
+    user_id: str,
+    input_chars: int,
+    settings: Settings,
+) -> None:
+    now = datetime.now(timezone.utc)
+    minute_ago = now - timedelta(minutes=1)
+    day_ago = now - timedelta(days=1)
+
+    if repository.count_since(user_id, minute_ago) >= settings.max_requests_per_minute:
+        raise HTTPException(status_code=429, detail="Request limit reached. Try again in one minute.")
+
+    if repository.count_since(user_id, day_ago) >= settings.max_daily_requests:
+        raise HTTPException(status_code=429, detail="Daily request limit reached.")
+
+    used_chars = repository.input_chars_since(user_id, day_ago)
+    if used_chars + input_chars > settings.max_daily_input_chars:
+        raise HTTPException(status_code=429, detail="Daily input limit reached.")
+
+
+def create_usage_attempt(
+    repository: UsageRepository,
+    user_id: str,
+    provider,
+    context: list[dict[str, str]],
+) -> UsageRecord:
+    return repository.add(UsageRecord(
+        id=str(uuid4()),
+        user_id=user_id,
+        provider=provider.name,
+        model=provider.model,
+        input_chars=sum(len(item["content"]) for item in context),
+        output_chars=0,
+        status="started",
+    ))
 
 
 @router.get("/{conversation_id}/messages", response_model=list[MessageResponse])
@@ -59,11 +98,23 @@ async def send_message(
         raise HTTPException(status_code=409, detail="Conversation message limit reached")
 
     context = build_context(conversation, content)
+    usage_repository = UsageRepository(db)
+    input_chars = sum(len(item["content"]) for item in context)
+    enforce_usage_limits(usage_repository, user.id, input_chars, settings)
+
     try:
         provider = get_ai_provider()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
+
+    usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
+    try:
         answer = await ChatService(provider).reply(context)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"AI provider failed: {type(exc).__name__}") from exc
+        usage_repository.finish(
+            usage_attempt, status="failed", error_code=type(exc).__name__
+        )
+        raise HTTPException(status_code=502, detail="AI provider request failed") from exc
 
     user_message = MessageRecord(
         id=str(uuid4()), conversation_id=conversation.id, role="user", content=content
@@ -72,11 +123,7 @@ async def send_message(
         id=str(uuid4()), conversation_id=conversation.id, role="assistant", content=answer
     )
     MessageRepository(db).add_pair(user_message, assistant_message)
-    UsageRepository(db).add(UsageRecord(
-        id=str(uuid4()), user_id=user.id, provider=provider.name, model=provider.model,
-        input_chars=sum(len(item["content"]) for item in context),
-        output_chars=len(answer),
-    ))
+    usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
 
     return ChatResponse(
         conversation_id=conversation.id,
@@ -105,12 +152,17 @@ async def stream_message(
     if len(conversation.messages) + 2 > settings.max_messages_per_conversation:
         raise HTTPException(status_code=409, detail="Conversation message limit reached")
 
+    context = build_context(conversation, content)
+    usage_repository = UsageRepository(db)
+    input_chars = sum(len(item["content"]) for item in context)
+    enforce_usage_limits(usage_repository, user.id, input_chars, settings)
+
     try:
         provider = get_ai_provider()
     except Exception as exc:
         raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
 
-    context = build_context(conversation, content)
+    usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
     user_message = MessageRecord(
         id=str(uuid4()), conversation_id=conversation.id, role="user", content=content
     )
@@ -122,19 +174,19 @@ async def stream_message(
             async for chunk in ChatService(provider).stream_reply(context):
                 chunks.append(chunk)
                 yield f"data: {json.dumps({'delta': chunk})}\n\n"
+
             answer = "".join(chunks)
             assistant_message = MessageRecord(
                 id=str(uuid4()), conversation_id=conversation.id,
                 role="assistant", content=answer,
             )
             MessageRepository(db).add_one(assistant_message)
-            UsageRepository(db).add(UsageRecord(
-                id=str(uuid4()), user_id=user.id, provider=provider.name,
-                model=provider.model, input_chars=sum(len(item["content"]) for item in context),
-                output_chars=len(answer),
-            ))
+            usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
-        except Exception:
+        except Exception as exc:
+            usage_repository.finish(
+                usage_attempt, status="failed", error_code=type(exc).__name__
+            )
             yield f"data: {json.dumps({'error': 'AI response interrupted'})}\n\n"
 
     return StreamingResponse(

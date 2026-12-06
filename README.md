@@ -12,7 +12,7 @@ A modular AI chat backend built with **FastAPI**. This learning and portfolio pr
 - Common asynchronous AI provider interface
 - Mock, Anthropic Claude, OpenAI GPT, and Google Gemini provider adapters
 - Server-sent events (SSE) for streaming responses
-- Basic message limits and usage records
+- Message limits, per-user request quotas, and success/failure usage records
 - Interactive API documentation at /docs
 
 ## Architecture
@@ -46,7 +46,20 @@ Open http://127.0.0.1:8000/docs. The default mock provider works without an AI A
 
 For a new local database, run migrations once before starting the API. The development startup also creates missing tables as a convenience; production deployments must run alembic upgrade head as a release step.
 
-## Run with Docker Compose (PostgreSQL)\n\nDocker Compose starts the FastAPI service and PostgreSQL. Set a unique JWT_SECRET_KEY and POSTGRES_PASSWORD in your private .env file before running it. The local setup already generated private values on this machine.\n\n```bat\ndocker compose up --build -d\ndocker compose logs -f api\n```\n\nOpen http://localhost:8000/docs. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.\n\nStop the services with `docker compose down`. The PostgreSQL volume is retained. To permanently delete the database volume, use `docker compose down -v` (this deletes its data).\n\n## Select an AI provider
+## Run with Docker Compose (PostgreSQL)
+
+Docker Compose starts the FastAPI service and PostgreSQL. Set a unique JWT_SECRET_KEY and POSTGRES_PASSWORD in your private .env file before running it. Use unique, non-empty values; do not use example or shared secrets.
+
+```bat
+docker compose up --build -d
+docker compose logs -f api
+```
+
+Open http://localhost:8001/docs. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.
+
+Stop the services with `docker compose down`. The PostgreSQL volume is retained. To permanently delete the database volume, use `docker compose down -v` (this deletes its data).
+
+## Select an AI provider
 
 Set exactly one provider as active in your local .env using AI_PROVIDER:
 
@@ -90,6 +103,10 @@ alembic current
 alembic history
 ```
 
+## Usage guardrails
+
+The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Character counts are only a rough usage guardrail; they are not exact provider token or dollar-cost accounting.
+
 ## Tests
 
 ```bat
@@ -111,7 +128,10 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [x] Google Gemini adapter
 - [x] Server-sent event streaming endpoint
 - [x] Initial Alembic migration
-- [x] PostgreSQL Docker Compose configuration\n- [ ] PostgreSQL deployment verification
+- [x] Database-backed per-user request and daily input quotas
+- [ ] Exact provider token and cost accounting
+- [x] PostgreSQL Docker Compose configuration
+- [ ] PostgreSQL deployment verification
 - [ ] Stronger rate limits and cost controls
 - [ ] Deployment, monitoring, and frontend
 - [ ] Voice, image understanding, and Amharic evaluation

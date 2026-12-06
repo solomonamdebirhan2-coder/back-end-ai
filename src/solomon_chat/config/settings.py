@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
     max_message_chars: int = 4000
     max_messages_per_conversation: int = 200
+    max_requests_per_minute: int = 10
+    max_daily_requests: int = 200
+    max_daily_input_chars: int = 200000
 
     model_config = SettingsConfigDict(
         env_file=".env",

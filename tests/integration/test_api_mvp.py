@@ -127,3 +127,39 @@ def test_whitespace_only_conversation_title_is_rejected():
             "/v1/conversations", json={"title": "   "}, headers=headers
         )
         assert response.status_code == 422
+
+
+from solomon_chat.data.database import SessionLocal
+from solomon_chat.data.models import UsageRecord, UserRecord
+
+
+def test_rate_limit_counts_failed_provider_attempts():
+    with TestClient(app) as client:
+        email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations", json={"title": "Rate limit"}, headers=headers
+        ).json()
+
+        with SessionLocal() as db:
+            user = db.query(UserRecord).filter_by(email=email).one()
+            db.add_all([
+                UsageRecord(
+                    id=str(uuid4()),
+                    user_id=user.id,
+                    provider="mock",
+                    model="mock",
+                    input_chars=10,
+                    output_chars=0,
+                    status="failed",
+                )
+                for _ in range(10)
+            ])
+            db.commit()
+
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "This request should be rate limited"},
+            headers=headers,
+        )
+        assert response.status_code == 429
+        assert "Request limit reached" in response.json()["detail"]

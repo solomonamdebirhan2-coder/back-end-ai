@@ -62,4 +62,8 @@ class UsageRecord(Base):
     model: Mapped[str] = mapped_column(String(100), nullable=False)
     input_chars: Mapped[int] = mapped_column(Integer, default=0)
     output_chars: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(
+        String(20), default="success", server_default="success", nullable=False
+    )
+    error_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
