@@ -1,0 +1,144 @@
+import json
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from solomon_chat.ai.factory import get_ai_provider
+from solomon_chat.api.dependencies import get_current_user
+from solomon_chat.application.services.chat import ChatService
+from solomon_chat.config.settings import get_settings
+from solomon_chat.data.database import get_db
+from solomon_chat.data.models import MessageRecord, UsageRecord
+from solomon_chat.data.repositories.conversations import ConversationRepository
+from solomon_chat.data.repositories.messages import MessageRepository
+from solomon_chat.data.repositories.usage import UsageRepository
+from solomon_chat.schemas.chat import ChatResponse, MessageCreate, MessageResponse
+
+router = APIRouter(prefix="/conversations", tags=["messages"])
+
+
+def build_context(conversation, new_content: str) -> list[dict[str, str]]:
+    context = [
+        {"role": message.role, "content": message.content}
+        for message in conversation.messages[-20:]
+    ]
+    context.append({"role": "user", "content": new_content})
+    return context
+
+
+@router.get("/{conversation_id}/messages", response_model=list[MessageResponse])
+def list_messages(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    conversation = ConversationRepository(db).get_for_user(conversation_id, user.id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conversation.messages
+
+
+@router.post("/{conversation_id}/messages", response_model=ChatResponse)
+async def send_message(
+    conversation_id: str,
+    payload: MessageCreate,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    settings = get_settings()
+    content = payload.content.strip()
+    if len(content) > settings.max_message_chars:
+        raise HTTPException(status_code=413, detail="Message is too long")
+
+    conversation = ConversationRepository(db).get_for_user(conversation_id, user.id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if len(conversation.messages) + 2 > settings.max_messages_per_conversation:
+        raise HTTPException(status_code=409, detail="Conversation message limit reached")
+
+    context = build_context(conversation, content)
+    try:
+        provider = get_ai_provider()
+        answer = await ChatService(provider).reply(context)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI provider failed: {type(exc).__name__}") from exc
+
+    user_message = MessageRecord(
+        id=str(uuid4()), conversation_id=conversation.id, role="user", content=content
+    )
+    assistant_message = MessageRecord(
+        id=str(uuid4()), conversation_id=conversation.id, role="assistant", content=answer
+    )
+    MessageRepository(db).add_pair(user_message, assistant_message)
+    UsageRepository(db).add(UsageRecord(
+        id=str(uuid4()), user_id=user.id, provider=provider.name, model=provider.model,
+        input_chars=sum(len(item["content"]) for item in context),
+        output_chars=len(answer),
+    ))
+
+    return ChatResponse(
+        conversation_id=conversation.id,
+        user_message=user_message,
+        assistant_message=assistant_message,
+        provider=provider.name,
+        model=provider.model,
+    )
+
+
+@router.post("/{conversation_id}/messages/stream")
+async def stream_message(
+    conversation_id: str,
+    payload: MessageCreate,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    settings = get_settings()
+    content = payload.content.strip()
+    if len(content) > settings.max_message_chars:
+        raise HTTPException(status_code=413, detail="Message is too long")
+
+    conversation = ConversationRepository(db).get_for_user(conversation_id, user.id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if len(conversation.messages) + 2 > settings.max_messages_per_conversation:
+        raise HTTPException(status_code=409, detail="Conversation message limit reached")
+
+    try:
+        provider = get_ai_provider()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
+
+    context = build_context(conversation, content)
+    user_message = MessageRecord(
+        id=str(uuid4()), conversation_id=conversation.id, role="user", content=content
+    )
+    MessageRepository(db).add_one(user_message)
+
+    async def event_stream():
+        chunks: list[str] = []
+        try:
+            async for chunk in ChatService(provider).stream_reply(context):
+                chunks.append(chunk)
+                yield f"data: {json.dumps({'delta': chunk})}\n\n"
+            answer = "".join(chunks)
+            assistant_message = MessageRecord(
+                id=str(uuid4()), conversation_id=conversation.id,
+                role="assistant", content=answer,
+            )
+            MessageRepository(db).add_one(assistant_message)
+            UsageRepository(db).add(UsageRecord(
+                id=str(uuid4()), user_id=user.id, provider=provider.name,
+                model=provider.model, input_chars=sum(len(item["content"]) for item in context),
+                output_chars=len(answer),
+            ))
+            yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
+        except Exception:
+            yield f"data: {json.dumps({'error': 'AI response interrupted'})}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

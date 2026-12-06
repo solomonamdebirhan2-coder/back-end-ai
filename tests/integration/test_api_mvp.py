@@ -1,0 +1,129 @@
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from solomon_chat.main import app
+
+
+def register(client: TestClient) -> tuple[str, dict[str, str]]:
+    email = f"{uuid4().hex}@example.com"
+    response = client.post(
+        "/v1/auth/register",
+        json={"email": email, "password": "safe-password-123"},
+    )
+    assert response.status_code == 201
+    token = response.json()["access_token"]
+    return email, {"Authorization": f"Bearer {token}"}
+
+
+def test_registration_conversation_and_chat_flow():
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        created = client.post(
+            "/v1/conversations",
+            json={"title": "My first chat"},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        conversation_id = created.json()["id"]
+
+        sent = client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            json={"content": "Hello Solomon Chat"},
+            headers=headers,
+        )
+        assert sent.status_code == 200
+        body = sent.json()
+        assert body["user_message"]["content"] == "Hello Solomon Chat"
+        assert body["assistant_message"]["role"] == "assistant"
+        assert "demo mode" in body["assistant_message"]["content"]
+
+        history = client.get(
+            f"/v1/conversations/{conversation_id}/messages",
+            headers=headers,
+        )
+        assert history.status_code == 200
+        assert [item["role"] for item in history.json()] == ["user", "assistant"]
+
+
+def test_streaming_chat_returns_server_sent_events():
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations", json={"title": "Streaming"}, headers=headers
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages/stream",
+            json={"content": "Test streaming"},
+            headers=headers,
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert '"delta"' in response.text
+        assert '"done": true' in response.text
+
+
+def test_conversation_endpoints_require_authentication():
+    with TestClient(app) as client:
+        response = client.get("/v1/conversations")
+        assert response.status_code == 401
+
+
+def test_duplicate_registration_is_rejected_and_login_works():
+    with TestClient(app) as client:
+        email, _headers = register(client)
+        duplicate = client.post(
+            "/v1/auth/register",
+            json={"email": email, "password": "safe-password-123"},
+        )
+        assert duplicate.status_code == 409
+
+        login = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "safe-password-123"},
+        )
+        assert login.status_code == 200
+        assert login.json()["user"]["email"] == email
+
+        bad_login = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "wrong-password"},
+        )
+        assert bad_login.status_code == 401
+
+
+def test_user_cannot_read_another_users_conversation():
+    with TestClient(app) as client:
+        _email1, first_headers = register(client)
+        _email2, second_headers = register(client)
+        conversation = client.post(
+            "/v1/conversations", json={"title": "Private"}, headers=first_headers
+        )
+        response = client.get(
+            f"/v1/conversations/{conversation.json()['id']}",
+            headers=second_headers,
+        )
+        assert response.status_code == 404
+
+
+def test_whitespace_only_message_is_rejected():
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations", json={"title": "Validation"}, headers=headers
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages",
+            json={"content": "   "},
+            headers=headers,
+        )
+        assert response.status_code == 422
+
+
+def test_whitespace_only_conversation_title_is_rejected():
+    with TestClient(app) as client:
+        _email, headers = register(client)
+        response = client.post(
+            "/v1/conversations", json={"title": "   "}, headers=headers
+        )
+        assert response.status_code == 422
