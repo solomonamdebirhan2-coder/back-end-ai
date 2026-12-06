@@ -3,6 +3,8 @@ from functools import lru_cache
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+EXAMPLE_SECRET = "replace-with-a-long-random-secret-before-deployment"
+
 
 class Settings(BaseSettings):
     app_name: str = "Solomon Chat"
@@ -26,7 +28,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.environment.lower() == "production":
-            if self.jwt_secret_key == "local-development-secret-change-before-deployment-2026":
+            if self.jwt_secret_key in {
+                "local-development-secret-change-before-deployment-2026",
+                EXAMPLE_SECRET,
+            }:
                 raise ValueError("Set a unique JWT_SECRET_KEY before production deployment")
             if len(self.jwt_secret_key) < 32:
                 raise ValueError("JWT_SECRET_KEY must be at least 32 characters")
