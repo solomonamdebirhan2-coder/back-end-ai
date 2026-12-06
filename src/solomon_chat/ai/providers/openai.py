@@ -20,6 +20,9 @@ class OpenAIProvider:
             max_retries=0,
         )
 
+    async def aclose(self) -> None:
+        await self.client.close()
+
     @staticmethod
     def _messages(messages: list[dict[str, str]]) -> list[dict[str, str]]:
         return [

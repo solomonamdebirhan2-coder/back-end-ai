@@ -20,6 +20,9 @@ class AnthropicProvider:
             max_retries=0,
         )
 
+    async def aclose(self) -> None:
+        await self.client.close()
+
     async def generate(self, messages: list[dict[str, str]]) -> GenerationResult:
         system_messages = [m["content"] for m in messages if m["role"] == "system"]
         conversation = [m for m in messages if m["role"] != "system"]
