@@ -115,6 +115,10 @@ The initial per-user defaults are 10 requests per minute, 200 requests per rolli
 python -m pytest -q
 ```
 
+## Continuous integration
+
+GitHub Actions runs on pushes and pull requests to main. It installs dependencies, checks dependency consistency, applies and validates Alembic migrations, and runs the full test suite.
+
 ## Security
 
 Never commit .env, API keys, real user data, or database files. Change JWT_SECRET_KEY before deployment. Use HTTPS and PostgreSQL in production. Read docs/architecture/threat-list.md. This MVP still needs a security review before real-world deployment.
