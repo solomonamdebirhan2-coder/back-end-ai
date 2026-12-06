@@ -118,9 +118,10 @@ async def send_message(
 
     usage_attempt = create_usage_attempt(usage_repository, user.id, provider, context)
     try:
-        answer = await ChatService(
+        generation = await ChatService(
             provider, timeout_seconds=settings.provider_timeout_seconds
         ).reply(context)
+        answer = generation.text
     except AIProviderTimeoutError as exc:
         logger.warning("AI provider timed out: provider=%s", provider.name)
         usage_repository.finish(
@@ -146,7 +147,13 @@ async def send_message(
         id=str(uuid4()), conversation_id=conversation.id, role="assistant", content=answer
     )
     MessageRepository(db).add_pair(user_message, assistant_message)
-    usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
+    usage_repository.finish(
+        usage_attempt,
+        status="success",
+        output_chars=len(answer),
+        input_tokens=generation.input_tokens,
+        output_tokens=generation.output_tokens,
+    )
 
     return ChatResponse(
         conversation_id=conversation.id,
@@ -197,12 +204,19 @@ async def stream_message(
 
     async def event_stream():
         chunks: list[str] = []
+        input_tokens = None
+        output_tokens = None
         try:
-            async for chunk in ChatService(
+            async for event in ChatService(
                 provider, timeout_seconds=settings.provider_timeout_seconds
             ).stream_reply(context):
-                chunks.append(chunk)
-                yield f"data: {json.dumps({'delta': chunk})}\n\n"
+                if event.text is not None:
+                    chunks.append(event.text)
+                    yield f"data: {json.dumps({'delta': event.text})}\n\n"
+                if event.input_tokens is not None:
+                    input_tokens = event.input_tokens
+                if event.output_tokens is not None:
+                    output_tokens = event.output_tokens
 
             answer = "".join(chunks)
             assistant_message = MessageRecord(
@@ -210,7 +224,13 @@ async def stream_message(
                 role="assistant", content=answer,
             )
             MessageRepository(db).add_one(assistant_message)
-            usage_repository.finish(usage_attempt, status="success", output_chars=len(answer))
+            usage_repository.finish(
+                usage_attempt,
+                status="success",
+                output_chars=len(answer),
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
             yield f"data: {json.dumps({'done': True, 'message_id': assistant_message.id})}\n\n"
         except AIProviderTimeoutError:
             logger.warning("AI provider stream timed out: provider=%s", provider.name)

@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from google import genai
 from google.genai import types
 
+from solomon_chat.ai.provider import GenerationResult, StreamEvent
 from solomon_chat.config.settings import get_settings
 
 
@@ -32,7 +33,7 @@ class GeminiProvider:
         system_instruction = "\n".join(system_messages) or None
         return system_instruction, contents
 
-    async def generate(self, messages: list[dict[str, str]]) -> str:
+    async def generate(self, messages: list[dict[str, str]]) -> GenerationResult:
         system_instruction, contents = self._contents(messages)
         response = await self.client.aio.models.generate_content(
             model=self.model,
@@ -42,9 +43,14 @@ class GeminiProvider:
                 max_output_tokens=1200,
             ),
         )
-        return response.text or ""
+        usage = response.usage_metadata
+        return GenerationResult(
+            text=response.text or "",
+            input_tokens=usage.prompt_token_count if usage else None,
+            output_tokens=usage.candidates_token_count if usage else None,
+        )
 
-    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[StreamEvent]:
         system_instruction, contents = self._contents(messages)
         stream = await self.client.aio.models.generate_content_stream(
             model=self.model,
@@ -56,4 +62,10 @@ class GeminiProvider:
         )
         async for chunk in stream:
             if chunk.text:
-                yield chunk.text
+                yield StreamEvent(text=chunk.text)
+            usage = chunk.usage_metadata
+            if usage:
+                yield StreamEvent(
+                    input_tokens=usage.prompt_token_count,
+                    output_tokens=usage.candidates_token_count,
+                )

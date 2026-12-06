@@ -30,6 +30,9 @@ def get_usage_summary(
     input_chars_last_24_hours = repository.input_chars_since(
         user.id, now - timedelta(hours=24)
     )
+    input_tokens, output_tokens, unavailable_token_usage = (
+        repository.token_usage_since(user.id, now - timedelta(hours=24))
+    )
 
     return UsageSummaryResponse(
         requests_last_minute=requests_last_minute,
@@ -47,4 +50,7 @@ def get_usage_summary(
         daily_input_chars_remaining=max(
             0, settings.max_daily_input_chars - input_chars_last_24_hours
         ),
+        input_tokens_reported_last_24_hours=input_tokens,
+        output_tokens_reported_last_24_hours=output_tokens,
+        successful_requests_without_token_usage_last_24_hours=unavailable_token_usage,
     )

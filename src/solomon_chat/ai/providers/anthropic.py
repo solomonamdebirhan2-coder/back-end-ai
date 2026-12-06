@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 
 from anthropic import AsyncAnthropic
 
+from solomon_chat.ai.provider import GenerationResult, StreamEvent
 from solomon_chat.config.settings import get_settings
 
 
@@ -19,7 +20,7 @@ class AnthropicProvider:
             max_retries=0,
         )
 
-    async def generate(self, messages: list[dict[str, str]]) -> str:
+    async def generate(self, messages: list[dict[str, str]]) -> GenerationResult:
         system_messages = [m["content"] for m in messages if m["role"] == "system"]
         conversation = [m for m in messages if m["role"] != "system"]
         response = await self.client.messages.create(
@@ -28,9 +29,13 @@ class AnthropicProvider:
             system="\n".join(system_messages) or "You are Solomon Chat, a helpful assistant.",
             messages=conversation,
         )
-        return "".join(block.text for block in response.content if block.type == "text")
+        return GenerationResult(
+            text="".join(block.text for block in response.content if block.type == "text"),
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+        )
 
-    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[StreamEvent]:
         system_messages = [m["content"] for m in messages if m["role"] == "system"]
         conversation = [m for m in messages if m["role"] != "system"]
         async with self.client.messages.stream(
@@ -40,4 +45,9 @@ class AnthropicProvider:
             messages=conversation,
         ) as stream:
             async for text in stream.text_stream:
-                yield text
+                yield StreamEvent(text=text)
+            final_message = await stream.get_final_message()
+            yield StreamEvent(
+                input_tokens=final_message.usage.input_tokens,
+                output_tokens=final_message.usage.output_tokens,
+            )

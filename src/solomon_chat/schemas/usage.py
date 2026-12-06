@@ -11,3 +11,6 @@ class UsageSummaryResponse(BaseModel):
     input_chars_last_24_hours: int
     daily_input_char_limit: int
     daily_input_chars_remaining: int
+    input_tokens_reported_last_24_hours: int
+    output_tokens_reported_last_24_hours: int
+    successful_requests_without_token_usage_last_24_hours: int

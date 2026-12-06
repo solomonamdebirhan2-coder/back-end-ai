@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from solomon_chat.ai.provider import StreamEvent
 from solomon_chat.api.v1 import messages as messages_api
 from solomon_chat.config.settings import Settings
 from solomon_chat.data.database import SessionLocal
@@ -185,6 +186,9 @@ def test_usage_summary_reports_the_authenticated_users_activity():
         assert body["requests_last_24_hours"] == 1
         assert body["daily_requests_remaining"] == 199
         assert body["input_chars_last_24_hours"] > 0
+        assert body["input_tokens_reported_last_24_hours"] == 0
+        assert body["output_tokens_reported_last_24_hours"] == 0
+        assert body["successful_requests_without_token_usage_last_24_hours"] == 1
 
 
 def test_usage_summary_requires_authentication():
@@ -204,7 +208,7 @@ def test_chat_endpoint_returns_gateway_timeout_for_slow_provider(monkeypatch):
 
         async def stream(self, messages):
             await asyncio.sleep(1.2)
-            yield "too late"
+            yield StreamEvent(text="too late")
 
     monkeypatch.setattr(messages_api, "get_ai_provider", lambda: SlowProvider())
     monkeypatch.setattr(
@@ -259,3 +263,70 @@ def test_chat_endpoint_hides_provider_exception_details(monkeypatch):
     assert response.status_code == 502
     assert response.json()["detail"] == "AI provider request failed"
     assert "private provider diagnostic" not in response.text
+
+
+
+def test_usage_summary_includes_provider_reported_token_counts():
+    with TestClient(app) as client:
+        email, headers = register(client)
+        with SessionLocal() as db:
+            user = db.query(UserRecord).filter_by(email=email).one()
+            db.add(
+                UsageRecord(
+                    id=str(uuid4()),
+                    user_id=user.id,
+                    provider="openai",
+                    model="test-model",
+                    input_chars=100,
+                    output_chars=80,
+                    input_tokens=123,
+                    output_tokens=45,
+                    status="success",
+                )
+            )
+            db.commit()
+
+        usage = client.get("/v1/usage", headers=headers)
+        assert usage.status_code == 200
+        body = usage.json()
+        assert body["input_tokens_reported_last_24_hours"] == 123
+        assert body["output_tokens_reported_last_24_hours"] == 45
+        assert body["successful_requests_without_token_usage_last_24_hours"] == 0
+
+
+def test_streaming_usage_saves_provider_reported_token_counts(monkeypatch):
+    class TokenStreamProvider:
+        name = "token-stream-test"
+        model = "stream-model"
+
+        async def generate(self, messages):
+            raise NotImplementedError
+
+        async def stream(self, messages):
+            yield StreamEvent(text="streamed reply")
+            yield StreamEvent(input_tokens=50, output_tokens=4)
+
+    monkeypatch.setattr(
+        messages_api, "get_ai_provider", lambda: TokenStreamProvider()
+    )
+
+    with TestClient(app) as client:
+        email, headers = register(client)
+        conversation = client.post(
+            "/v1/conversations",
+            json={"title": "Streaming token usage"},
+            headers=headers,
+        ).json()
+        response = client.post(
+            f"/v1/conversations/{conversation['id']}/messages/stream",
+            json={"content": "Count streamed tokens"},
+            headers=headers,
+        )
+        assert response.status_code == 200
+        assert "streamed reply" in response.text
+
+        usage = client.get("/v1/usage", headers=headers)
+        body = usage.json()
+        assert body["input_tokens_reported_last_24_hours"] == 50
+        assert body["output_tokens_reported_last_24_hours"] == 4
+        assert body["successful_requests_without_token_usage_last_24_hours"] == 0

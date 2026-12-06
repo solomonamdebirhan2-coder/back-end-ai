@@ -62,6 +62,8 @@ class UsageRecord(Base):
     model: Mapped[str] = mapped_column(String(100), nullable=False)
     input_chars: Mapped[int] = mapped_column(Integer, default=0)
     output_chars: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), default="success", server_default="success", nullable=False
     )
