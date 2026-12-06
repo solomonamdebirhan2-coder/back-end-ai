@@ -6,8 +6,7 @@ services:
     region: frankfurt
     branch: feature/practice
     buildCommand: pip install -r requirements.txt
-    preDeployCommand: alembic upgrade head
-    startCommand: uvicorn solomon_chat.main:app --host 0.0.0.0 --port $PORT --app-dir src
+    startCommand: alembic upgrade head && uvicorn solomon_chat.main:app --host 0.0.0.0 --port $PORT --app-dir src
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
