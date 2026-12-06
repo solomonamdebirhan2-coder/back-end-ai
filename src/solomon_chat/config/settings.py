@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     max_login_attempts_per_email: int = Field(default=5, ge=1, le=50)
     max_login_attempts_per_ip: int = Field(default=20, ge=1, le=200)
     login_rate_window_minutes: int = Field(default=15, ge=1, le=1440)
+    allowed_hosts: list[str] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "testserver"]
+    )
+    cors_allowed_origins: list[str] = Field(default_factory=list)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -43,6 +47,12 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.environment.lower() == "production":
+            if not self.allowed_hosts or "*" in self.allowed_hosts:
+                raise ValueError("Configure explicit ALLOWED_HOSTS for production")
+            if set(self.allowed_hosts) == {"localhost", "127.0.0.1", "testserver"}:
+                raise ValueError("Replace development ALLOWED_HOSTS before production")
+            if "*" in self.cors_allowed_origins:
+                raise ValueError("Wildcard CORS origins are not allowed in production")
             if self.jwt_secret_key in {
                 "local-development-secret-change-before-deployment-2026",
                 EXAMPLE_SECRET,

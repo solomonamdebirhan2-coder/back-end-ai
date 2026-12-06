@@ -21,3 +21,8 @@ def test_root_points_to_docs():
     response = client.get("/")
     assert response.status_code == 200
     assert response.json()["docs"] == "/docs"
+
+
+def test_untrusted_host_is_rejected():
+    response = client.get("/health", headers={"host": "attacker.example"})
+    assert response.status_code == 400

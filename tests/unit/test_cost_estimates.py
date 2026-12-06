@@ -47,3 +47,11 @@ def test_token_prices_cannot_be_negative():
 def test_daily_cost_limit_requires_both_token_prices():
     with pytest.raises(ValidationError):
         Settings(max_daily_estimated_cost_usd=Decimal("5"))
+
+
+def test_production_requires_explicit_allowed_hosts():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            jwt_secret_key="unique-secret-for-production-tests-123456",
+        )
