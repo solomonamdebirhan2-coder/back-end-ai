@@ -149,3 +149,8 @@ Never commit .env, API keys, real user data, or database files. Change JWT_SECRE
 - [ ] Voice, image understanding, and Amharic evaluation
 
 Solomon Chat is built to practice professional Python, backend engineering, API design, databases, authentication, and AI integration.
+
+
+### HTTP request tracing and response headers
+
+Every HTTP response includes an `X-Request-ID`. A valid incoming ID (1–64 letters, numbers, dots, underscores, or hyphens) is preserved; invalid or missing IDs are replaced with a generated UUID. Application logs record the request ID, method, URL path (not query parameters), response status, and duration. Failure logs include only the exception type, not its message or request body. Responses also include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`. Configure your frontend CORS origin explicitly; the request ID header is allowed and exposed when CORS is enabled. Interactive API documentation and the OpenAPI schema are disabled when `ENVIRONMENT=production`.

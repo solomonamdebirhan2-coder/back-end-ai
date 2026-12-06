@@ -1,6 +1,10 @@
 from contextlib import asynccontextmanager
+import logging
+import re
+from time import perf_counter
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -10,6 +14,8 @@ from solomon_chat.config.settings import get_settings
 from solomon_chat.data.database import create_tables
 
 settings = get_settings()
+logger = logging.getLogger("solomon_chat.http")
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 @asynccontextmanager
@@ -20,12 +26,59 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+is_production = settings.environment.lower() == "production"
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     description="A modular AI chat backend built with FastAPI.",
     lifespan=lifespan,
+    docs_url=None if is_production else "/docs",
+    redoc_url=None if is_production else "/redoc",
+    openapi_url=None if is_production else "/openapi.json",
 )
+
+
+@app.middleware("http")
+async def request_context_and_security_headers(request: Request, call_next):
+    supplied_id = request.headers.get("X-Request-ID", "")
+    request_id = supplied_id if REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid4())
+    request.state.request_id = request_id
+    started = perf_counter()
+
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        elapsed_ms = round((perf_counter() - started) * 1000, 2)
+        logger.error(
+            "HTTP request failed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "duration_ms": elapsed_ms,
+                "error_type": type(exc).__name__,
+            },
+        )
+        raise
+
+    elapsed_ms = round((perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    logger.info(
+        "HTTP request completed",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": elapsed_ms,
+        },
+    )
+    return response
+
+
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts
 )
@@ -35,7 +88,8 @@ if settings.cors_allowed_origins:
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
 
 app.include_router(health_router)
