@@ -46,7 +46,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
-        if self.environment.lower() == "production":
+        if self.environment.strip().lower() == "production":
             if not self.allowed_hosts or "*" in self.allowed_hosts:
                 raise ValueError("Configure explicit ALLOWED_HOSTS for production")
             if set(self.allowed_hosts) == {"localhost", "127.0.0.1", "testserver"}:

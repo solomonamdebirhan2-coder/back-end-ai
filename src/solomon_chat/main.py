@@ -21,12 +21,12 @@ REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Local convenience only. Production schema changes are applied with Alembic.
-    if settings.environment.lower() == "development":
+    if settings.environment.strip().lower() == "development":
         create_tables()
     yield
 
 
-is_production = settings.environment.lower() == "production"
+is_production = settings.environment.strip().lower() == "production"
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",

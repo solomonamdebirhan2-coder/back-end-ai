@@ -1,3 +1,5 @@
+import importlib
+
 import pytest
 
 from solomon_chat.ai import factory
@@ -26,6 +28,8 @@ def test_real_provider_requires_its_own_api_key(
     monkeypatch.setattr(
         factory, "get_settings", lambda: Settings(ai_provider=provider)
     )
+    provider_module = importlib.import_module(f"solomon_chat.ai.providers.{provider}")
+    monkeypatch.setattr(provider_module, "get_settings", lambda: Settings(ai_provider=provider, anthropic_api_key=None, openai_api_key=None, gemini_api_key=None))
     with pytest.raises(RuntimeError, match=expected_error):
         factory.get_ai_provider()
 
