@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from solomon_chat.api.health import router as health_router
@@ -21,7 +22,6 @@ REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Local convenience only. Production schema changes are applied with Alembic.
     if settings.environment.strip().lower() == "development":
         create_tables()
     try:
@@ -48,24 +48,20 @@ async def request_context_and_security_headers(request: Request, call_next):
     request_id = supplied_id if REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid4())
     request.state.request_id = request_id
     started = perf_counter()
-
     try:
         response = await call_next(request)
     except Exception as exc:
-        elapsed_ms = round((perf_counter() - started) * 1000, 2)
         logger.error(
             "HTTP request failed",
             extra={
                 "request_id": request_id,
                 "method": request.method,
                 "path": request.url.path,
-                "duration_ms": elapsed_ms,
+                "duration_ms": round((perf_counter() - started) * 1000, 2),
                 "error_type": type(exc).__name__,
             },
         )
         raise
-
-    elapsed_ms = round((perf_counter() - started) * 1000, 2)
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -77,14 +73,20 @@ async def request_context_and_security_headers(request: Request, call_next):
             "method": request.method,
             "path": request.url.path,
             "status_code": response.status_code,
-            "duration_ms": elapsed_ms,
+            "duration_ms": round((perf_counter() - started) * 1000, 2),
         },
     )
     return response
 
 
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts
+    SessionMiddleware,
+    secret_key=settings.jwt_secret_key,
+    session_cookie="solomon_oauth_session",
+    same_site="lax",
+    https_only=is_production,
+    max_age=600,
 )
 if settings.cors_allowed_origins:
     app.add_middleware(

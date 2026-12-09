@@ -154,3 +154,22 @@ Solomon Chat is built to practice professional Python, backend engineering, API 
 ### HTTP request tracing and response headers
 
 Every HTTP response includes an `X-Request-ID`. A valid incoming ID (1–64 letters, numbers, dots, underscores, or hyphens) is preserved; invalid or missing IDs are replaced with a generated UUID. Application logs record the request ID, method, URL path (not query parameters), response status, and duration. Failure logs include only the exception type, not its message or request body. Responses also include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`. Configure your frontend CORS origin explicitly; the request ID header is allowed and exposed when CORS is enabled. Interactive API documentation and the OpenAPI schema are disabled when `ENVIRONMENT=production`.
+
+## Social sign-in (Google and Microsoft)
+
+Email and password sign-in remains available. Google and Microsoft OpenID Connect sign-in are also supported. Social accounts are stored as provider identities, and OAuth callback codes are short-lived, hashed in the database, and single-use. Existing email/password accounts are not automatically linked to a social identity; sign in with the existing method first. This avoids unsafe account linking based only on matching email addresses.
+
+Configure these environment variables on the API service:
+
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+- `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`
+- `MICROSOFT_TENANT=common` for personal Microsoft plus work/school accounts
+- `PUBLIC_API_URL=https://solomon-chat-api.onrender.com`
+- `FRONTEND_URL=https://solomon-chat-frontend.onrender.com`
+
+Register these exact redirect URLs in the provider consoles:
+
+- `https://solomon-chat-api.onrender.com/v1/auth/google/callback`
+- `https://solomon-chat-api.onrender.com/v1/auth/microsoft/callback`
+
+Run `alembic upgrade head` after deploying the backend code. Keep OAuth client secrets in Render environment settings only; never add them to Git, frontend environment variables, or chat messages. The frontend uses `NEXT_PUBLIC_AUTH_ORIGIN` only for the public API base URL, not for secrets.

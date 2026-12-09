@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-6.2-sol"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: str | None = None
+    microsoft_tenant: str = "common"
+    frontend_url: str = "http://localhost:3000"
+    public_api_url: str = "http://localhost:8000"
     max_message_chars: int = 4000
     max_messages_per_conversation: int = 200
     max_requests_per_minute: int = 10
@@ -48,9 +55,7 @@ class Settings(BaseSettings):
     def validate_production_secrets(self):
         if self.environment.strip().lower() == "production":
             if self.database_url.strip().lower().startswith("sqlite"):
-                raise ValueError(
-                    "Production requires PostgreSQL or another server database"
-                )
+                raise ValueError("Production requires PostgreSQL or another server database")
             if not self.allowed_hosts or "*" in self.allowed_hosts:
                 raise ValueError("Configure explicit ALLOWED_HOSTS for production")
             if set(self.allowed_hosts) == {"localhost", "127.0.0.1", "testserver"}:
@@ -67,16 +72,12 @@ class Settings(BaseSettings):
         if (self.input_cost_per_million_usd is None) != (
             self.output_cost_per_million_usd is None
         ):
-            raise ValueError(
-                "Configure both input and output token prices, or leave both unset"
-            )
+            raise ValueError("Configure both input and output token prices, or leave both unset")
         if self.max_daily_estimated_cost_usd is not None and (
             self.input_cost_per_million_usd is None
             or self.output_cost_per_million_usd is None
         ):
-            raise ValueError(
-                "A daily estimated-cost limit requires both token prices"
-            )
+            raise ValueError("A daily estimated-cost limit requires both token prices")
         return self
 
 

@@ -22,6 +22,20 @@ services:
         generateValue: true
       - key: ALLOWED_HOSTS
         value: '["solomon-chat-api.onrender.com"]'
+      - key: PUBLIC_API_URL
+        value: https://solomon-chat-api.onrender.com
+      - key: FRONTEND_URL
+        value: https://solomon-chat-frontend.onrender.com
+      - key: MICROSOFT_TENANT
+        value: common
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
 
 databases:
   - name: solomon-chat-db
