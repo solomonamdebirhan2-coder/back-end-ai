@@ -1,21 +1,43 @@
-# Solomon Chat
+﻿# Solomon Chat — AI Backend API
 
-A modular AI chat backend built with **FastAPI**. This learning and portfolio project separates API routes, application logic, AI providers, domain rules, repositories, and infrastructure.
+A modular, asynchronous AI chat backend built with **Python, FastAPI, SQLAlchemy, and Pydantic**. Solomon Chat provides authentication, user-owned conversations, persistent message history, AI provider integration, streamed responses, and usage guardrails.
 
-## MVP features
+> **Project status:** This repository contains the backend API. Provider adapters for mock, Anthropic, OpenAI, and Google Gemini are included. The active provider is selected through configuration. Google and Microsoft social sign-in are implemented in the codebase but require valid provider credentials and a successful production configuration before they are available to end users.
 
-- User registration and login with Argon2 password hashing
-- JWT bearer authentication
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [AI providers](#ai-providers)
+- [API reference](#api-reference)
+- [Database migrations](#database-migrations)
+- [Docker Compose](#docker-compose)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security](#security)
+
+## Features
+
+- User registration and password login with Argon2 hashing
+- JWT bearer-token authentication
+- Google and Microsoft OpenID Connect sign-in flow (provider credentials required)
 - User-owned conversations and persistent message history
-- SQLite persistence through SQLAlchemy
-- Alembic database migrations
-- Common asynchronous AI provider interface
-- Mock, Anthropic Claude, OpenAI GPT, and Google Gemini provider adapters
-- Server-sent events (SSE) for streaming responses
-- Message limits, per-user request quotas, success/failure usage records, and a usage summary endpoint
-- Interactive API documentation at /docs
+- SQLAlchemy persistence and Alembic schema migrations
+- Common asynchronous interface for multiple AI providers
+- Mock, Anthropic Claude, OpenAI, and Google Gemini adapters
+- Server-Sent Events (SSE) response streaming
+- Per-user request and input-usage limits
+- Provider timeout handling and usage/token accounting
+- Optional model-based estimated-cost tracking
+- Health and database-readiness endpoints
+- Request IDs and security-related response headers
 
 ## Architecture
+
+The codebase is organized into layers to keep transport, business logic, AI integrations, and persistence separate.
 
 ```text
 src/solomon_chat/
@@ -29,147 +51,210 @@ src/solomon_chat/
 └── schemas/         # Request and response validation
 ```
 
-Routes do not contain SQL queries. Repositories own database access. AI SDKs stay inside provider adapters. Secrets come from environment variables.
+### Architectural rules
 
-## Run locally (Windows CMD)
+- API routes handle HTTP concerns and delegate work to application services.
+- Repositories own database access; routes and domain logic do not issue SQL directly.
+- Only AI adapter modules integrate provider SDKs.
+- The application depends on a provider interface rather than a specific vendor.
+- Secrets and deployment-specific settings come from environment variables.
+- Database schema changes are managed through Alembic migrations.
 
-```bat
-cd /d C:\Users\HP\projects\solomon-chat
-.venv\Scripts\activate.bat
-python -m pip install -r requirements.txt
-copy .env.example .env
+## Technology stack
+
+| Area | Technology |
+|---|---|
+| Runtime | Python 3.11+ |
+| API | FastAPI, Uvicorn |
+| Validation/settings | Pydantic, pydantic-settings |
+| Persistence | SQLAlchemy, SQLite for local development; PostgreSQL for deployment |
+| Migrations | Alembic |
+| Authentication | Argon2, JWT, Authlib / OpenID Connect |
+| AI integrations | Anthropic, OpenAI, Google Gemini SDKs |
+| Testing | pytest |
+| Hosting | Render; Docker Compose for local PostgreSQL development |
+
+## Getting started
+
+### Requirements
+
+- Python 3.11 or newer
+- Git
+- pip
+- Optional: Docker Desktop for PostgreSQL via Docker Compose
+
+### Windows PowerShell setup
+
+```powershell
+git clone -b feature/practice https://github.com/solomonamdebirhan2-coder/back-end-ai.git
+cd back-end-ai
+
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+Copy-Item .env.example .env
+```
+
+Review `.env` and set a unique `JWT_SECRET_KEY` before running outside a disposable local environment. Keep `AI_PROVIDER=mock` for local development without a paid AI provider key.
+
+Apply database migrations and start the API:
+
+```powershell
 alembic upgrade head
 python -m uvicorn solomon_chat.main:app --reload --app-dir src
 ```
 
-Open http://127.0.0.1:8000/docs. The default mock provider works without an AI API key.
+Open http://127.0.0.1:8000/docs for local interactive API documentation. Production configuration disables interactive documentation and the OpenAPI schema.
 
-For a new local database, run migrations once before starting the API. The development startup also creates missing tables as a convenience; production deployments must run alembic upgrade head as a release step.
+## Configuration
 
-## Run with Docker Compose (PostgreSQL)
+Use `.env.example` as the configuration reference. Common settings include:
 
-Docker Compose starts the FastAPI service and PostgreSQL. Set a unique JWT_SECRET_KEY and POSTGRES_PASSWORD in your private .env file before running it. Use unique, non-empty values; do not use example or shared secrets.
+| Variable | Purpose |
+|---|---|
+| `ENVIRONMENT` | Runtime environment, such as development or production |
+| `DATABASE_URL` | SQLAlchemy database connection URL |
+| `JWT_SECRET_KEY` | Secret used to sign application tokens |
+| `AI_PROVIDER` | Active provider: `mock`, `anthropic`, `openai`, or `gemini` |
+| `ALLOWED_HOSTS` | JSON array of permitted Host values |
+| `CORS_ALLOWED_ORIGINS` | JSON array of explicitly permitted browser origins |
+| `MAX_REQUESTS_PER_MINUTE` | Per-user request limit |
+| `MAX_DAILY_REQUESTS` | Per-user daily request limit |
+| `MAX_DAILY_INPUT_CHARS` | Per-user daily input-character limit |
+| `PROVIDER_TIMEOUT_SECONDS` | Maximum provider request duration |
 
-```bat
-docker compose up --build -d
-docker compose logs -f api
+Additional optional cost-estimation settings and provider-specific model/key settings are documented in `.env.example`.
+
+## AI providers
+
+Set `AI_PROVIDER` to select the provider:
+
+- `mock` — local demo provider; no external API key required.
+- `anthropic` — requires `ANTHROPIC_API_KEY`; optionally configure `ANTHROPIC_MODEL`.
+- `openai` — requires `OPENAI_API_KEY`; optionally configure `OPENAI_MODEL`.
+- `gemini` — requires `GEMINI_API_KEY`; optionally configure `GEMINI_MODEL`.
+
+Only the selected provider is initialized. Provider API usage may incur charges. Keep all keys in your private environment configuration; never commit them to Git.
+
+## API reference
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/health` | Liveness check |
+| `GET` | `/ready` | Database readiness check |
+| `POST` | `/v1/auth/register` | Register an account |
+| `POST` | `/v1/auth/login` | Authenticate with email and password |
+| `GET` | `/v1/usage` | Get authenticated usage summary |
+| `POST` | `/v1/conversations` | Create a conversation |
+| `GET` | `/v1/conversations` | List the current user's conversations |
+| `GET` | `/v1/conversations/{id}` | Get a conversation |
+| `DELETE` | `/v1/conversations/{id}` | Delete a conversation |
+| `GET` | `/v1/conversations/{id}/messages` | Read message history |
+| `POST` | `/v1/conversations/{id}/messages` | Send a message and receive a complete response |
+| `POST` | `/v1/conversations/{id}/messages/stream` | Stream a response using SSE |
+
+Protected endpoints require `Authorization: Bearer <access_token>`. Social sign-in endpoints are provider-specific and are configured through the OAuth settings described below.
+
+## Social sign-in: Google and Microsoft
+
+The API includes OpenID Connect login flows for Google and Microsoft. The callback creates a short-lived, single-use authorization code; the frontend exchanges it for the regular application session token. Existing password accounts are not automatically linked solely because an email address matches.
+
+Configure these variables on the API host:
+
+```env
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+MICROSOFT_CLIENT_ID=...
+MICROSOFT_CLIENT_SECRET=...
+MICROSOFT_TENANT=common
+PUBLIC_API_URL=https://solomon-chat-api.onrender.com
+FRONTEND_URL=https://solomon-chat-frontend.onrender.com
 ```
 
-The API is bound to 127.0.0.1:8001 by default so it is not exposed directly to the public internet. Put it behind an HTTPS reverse proxy for remote access. Set API_BIND_ADDRESS=0.0.0.0 only when you intentionally need direct network exposure and have configured a firewall and TLS termination. The production container disables interactive API documentation. The container runs Alembic migrations before starting the API. The mock provider works without paid AI credentials.
+Register the following redirect URIs in the identity-provider application settings:
 
-Stop the services with `docker compose down`. The PostgreSQL volume is retained. To permanently delete the database volume, use `docker compose down -v` (this deletes its data).
+```text
+https://solomon-chat-api.onrender.com/v1/auth/google/callback
+https://solomon-chat-api.onrender.com/v1/auth/microsoft/callback
+```
 
-## Select an AI provider
-
-Set exactly one provider as active in your local .env using AI_PROVIDER:
-
-- AI_PROVIDER=mock — local demo; no external API call or key required.
-- AI_PROVIDER=anthropic — set ANTHROPIC_API_KEY and optionally ANTHROPIC_MODEL.
-- AI_PROVIDER=openai — set OPENAI_API_KEY and optionally OPENAI_MODEL.
-- AI_PROVIDER=gemini — set GEMINI_API_KEY and optionally GEMINI_MODEL.
-
-Only the selected provider is initialized. Keep all API keys in the untracked local .env file. Never paste keys into chat or commit them to GitHub. Provider API usage may incur charges.
-
-## API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /health | Liveness check |
-| GET | /ready | Database readiness check |
-| GET | /v1/usage | Your request and input-usage summary |
-| POST | /v1/auth/register | Create account |
-| POST | /v1/auth/login | Get access token |
-| POST | /v1/conversations | Create conversation |
-| GET | /v1/conversations | List your conversations |
-| GET | /v1/conversations/{id} | Get conversation |
-| DELETE | /v1/conversations/{id} | Delete conversation |
-| GET | /v1/conversations/{id}/messages | Read message history |
-| POST | /v1/conversations/{id}/messages | Send message and receive full response |
-| POST | /v1/conversations/{id}/messages/stream | Receive streamed SSE response |
-
-Protected endpoints require Authorization: Bearer <access_token>.
+Run `alembic upgrade head` after deploying schema changes. Store client secrets only in the backend hosting provider's secret/environment settings. Never add them to the frontend, Git, or chat messages.
 
 ## Database migrations
 
-Create a migration after changing SQLAlchemy models:
+After changing SQLAlchemy models, generate and apply a migration:
 
-```bat
+```powershell
 alembic revision --autogenerate -m "describe the schema change"
 alembic upgrade head
 ```
 
-Check the current migration:
+Inspect migration state and history:
 
-```bat
+```powershell
 alembic current
 alembic history
 ```
 
-## Usage guardrails
+Review generated migration files before applying them to production data.
 
-The initial per-user defaults are 10 requests per minute, 200 requests per rolling 24 hours, and 200,000 input characters per rolling 24 hours. These limits are configurable through MAX_REQUESTS_PER_MINUTE, MAX_DAILY_REQUESTS, and MAX_DAILY_INPUT_CHARS. Login attempts are also throttled per email and source IP (defaults: 5 and 20 failed attempts per 15 minutes); configure MAX_LOGIN_ATTEMPTS_PER_EMAIL, MAX_LOGIN_ATTEMPTS_PER_IP, and LOGIN_RATE_WINDOW_MINUTES. Email and IP identifiers are stored as keyed fingerprints rather than plaintext. The API also rejects unlisted Host headers. Set ALLOWED_HOSTS as a JSON array for your deployment and CORS_ALLOWED_ORIGINS as a JSON array for the exact frontend origins. When deploying behind a reverse proxy, configure Uvicorn to trust only that proxy so the source-IP limit uses the real client address. Character counts are only a rough usage guardrail. Anthropic, OpenAI, and Gemini responses (including streaming) store provider-reported input/output token counts. Mock responses have no provider token counts, and unavailable values are reported separately. Optional cost estimates use INPUT_COST_PER_MILLION_USD and OUTPUT_COST_PER_MILLION_USD for the active model. Set both from the provider's current pricing page; leave both unset to disable cost estimates. You can optionally set MAX_DAILY_ESTIMATED_COST_USD to block new requests after the recorded daily estimate reaches that threshold. Because a request's final cost is known only after it completes, a single request can take the total above the threshold. These are estimates, not invoices, and the current schema does not separately price cached or other special token categories. Each AI response also has a 45-second total deadline by default (configurable with PROVIDER_TIMEOUT_SECONDS from 1 to 300). Timed-out requests return HTTP 504; streaming requests receive a timeout event. SDK retries are disabled for Anthropic and OpenAI, and Gemini is configured for a single attempt, so SDK retry behavior cannot quietly extend the application deadline. If a streaming client disconnects, the request is marked as cancelled and the cancellation is propagated. Provider failures return generic client-safe messages; logs record provider and error type without printing raw exception details.
+## Docker Compose
 
-## Tests
+Docker Compose starts the API and PostgreSQL for local development. Set unique, private values for `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in `.env` before starting:
 
-```bat
+```powershell
+docker compose up --build -d
+docker compose logs -f api
+```
+
+Stop the services with `docker compose down`. The database volume is retained. `docker compose down -v` permanently deletes the database volume and its data.
+
+## Testing
+
+Install dependencies and run the test suite:
+
+```powershell
 python -m pytest -q
 ```
 
-## Continuous integration
+The repository also includes GitHub Actions checks for dependency consistency, Alembic migration validation, and automated tests on configured branches and pull requests.
 
-GitHub Actions runs on pushes and pull requests to main. It installs dependencies, checks dependency consistency, applies and validates Alembic migrations, and runs the full test suite.
+## Deployment
+
+The repository includes a `render.yaml` Blueprint for Render deployment. Configure production environment variables and secret values in the Render dashboard. The deployment must:
+
+1. Connect the API to a managed PostgreSQL database.
+2. Set a strong, unique `JWT_SECRET_KEY`.
+3. Configure `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` for the actual service and frontend domains.
+4. Select the intended AI provider and configure its key securely.
+5. Configure OAuth credentials and callback URLs if social sign-in is enabled.
+6. Apply Alembic migrations before serving application traffic.
+7. Verify `/health`, `/ready`, authentication, conversation access, and message streaming after deployment.
+
+Production API documentation is disabled by configuration. Free hosting plans may sleep when idle, so the first request after inactivity can take longer.
 
 ## Security
 
-Never commit .env, API keys, real user data, or database files. Change JWT_SECRET_KEY before deployment. Use HTTPS and PostgreSQL in production. Read docs/architecture/threat-list.md. This MVP still needs a security review before real-world deployment.
+- Never commit `.env`, API keys, OAuth secrets, access tokens, production database files, or real user data.
+- Use HTTPS and a managed PostgreSQL database in production.
+- Use a unique, high-entropy JWT secret and rotate credentials if exposed.
+- Restrict allowed hosts, CORS origins, and trusted proxy configuration to known infrastructure.
+- Review `docs/architecture/threat-list.md` before production use.
+- Treat usage and cost limits as safeguards, not billing guarantees; estimated cost is not an invoice.
+
+This project should receive a dedicated security review before handling sensitive or high-value production data.
 
 ## Roadmap
 
-- [x] FastAPI foundation and domain tests
-- [x] Registration, login, and JWT authentication
-- [x] Conversation and message persistence
-- [x] Common AI provider interface
-- [x] Anthropic Claude adapter
-- [x] OpenAI GPT adapter
-- [x] Google Gemini adapter
-- [x] Server-sent event streaming endpoint
-- [x] Initial Alembic migration
-- [x] Database-backed per-user request and daily input quotas
-- [x] API liveness and database readiness checks
-- [x] Authenticated usage summary endpoint
-- [x] Provider response deadlines and timeout handling for normal and streaming requests
-- [x] Provider-reported token accounting for normal and streaming responses
-- [x] Optional model-specific estimated cost tracking using configured token rates
-- [x] Optional daily estimated-cost threshold
-- [ ] Hard pre-request cost reservation and richer cached/reasoning-token pricing
-- [x] PostgreSQL Docker Compose configuration
-- [ ] PostgreSQL deployment verification
-- [ ] Stronger rate limits and cost controls
-- [ ] Deployment, monitoring, and frontend
-- [ ] Voice, image understanding, and Amharic evaluation
+Development priorities include production deployment verification, stronger operational monitoring and cost controls, voice and image capabilities, and systematic English/Amharic evaluation. Roadmap items should be marked complete only after implementation and verification.
 
-Solomon Chat is built to practice professional Python, backend engineering, API design, databases, authentication, and AI integration.
+## License
 
+No license has been declared yet. All rights are reserved unless a license is added to this repository.
 
-### HTTP request tracing and response headers
+---
 
-Every HTTP response includes an `X-Request-ID`. A valid incoming ID (1–64 letters, numbers, dots, underscores, or hyphens) is preserved; invalid or missing IDs are replaced with a generated UUID. Application logs record the request ID, method, URL path (not query parameters), response status, and duration. Failure logs include only the exception type, not its message or request body. Responses also include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`. Configure your frontend CORS origin explicitly; the request ID header is allowed and exposed when CORS is enabled. Interactive API documentation and the OpenAPI schema are disabled when `ENVIRONMENT=production`.
-
-## Social sign-in (Google and Microsoft)
-
-Email and password sign-in remains available. Google and Microsoft OpenID Connect sign-in are also supported. Social accounts are stored as provider identities, and OAuth callback codes are short-lived, hashed in the database, and single-use. Existing email/password accounts are not automatically linked to a social identity; sign in with the existing method first. This avoids unsafe account linking based only on matching email addresses.
-
-Configure these environment variables on the API service:
-
-- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
-- `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`
-- `MICROSOFT_TENANT=common` for personal Microsoft plus work/school accounts
-- `PUBLIC_API_URL=https://solomon-chat-api.onrender.com`
-- `FRONTEND_URL=https://solomon-chat-frontend.onrender.com`
-
-Register these exact redirect URLs in the provider consoles:
-
-- `https://solomon-chat-api.onrender.com/v1/auth/google/callback`
-- `https://solomon-chat-api.onrender.com/v1/auth/microsoft/callback`
-
-Run `alembic upgrade head` after deploying the backend code. Keep OAuth client secrets in Render environment settings only; never add them to Git, frontend environment variables, or chat messages. The frontend uses `NEXT_PUBLIC_AUTH_ORIGIN` only for the public API base URL, not for secrets.
+Built as a practical project for learning and demonstrating Python, backend engineering, API design, database systems, authentication, and AI integration.
