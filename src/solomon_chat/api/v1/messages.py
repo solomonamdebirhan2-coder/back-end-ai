@@ -328,7 +328,7 @@ async def stream_message(
             usage_repository.finish(
                 usage_attempt, status="failed", error_code=type(exc).__name__
             )
-            yield f"data: {json.dumps({'error': 'AI response interrupted'})}\n\n"
+            yield f"data: {json.dumps({'error': _provider_stream_error_message(status_code)})}\n\n"
 
     return StreamingResponse(
         event_stream(),
