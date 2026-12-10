@@ -193,7 +193,7 @@ def test_openai_client_uses_application_timeout_without_sdk_retries(monkeypatch)
     assert captured["max_retries"] == 0
 
 
-def test_gemini_client_uses_application_timeout_and_retries_transient_errors(monkeypatch):
+def test_gemini_client_uses_application_timeout_with_limited_retries(monkeypatch):
     from solomon_chat.ai.providers import gemini as module
 
     captured = {}
@@ -215,7 +215,7 @@ def test_gemini_client_uses_application_timeout_and_retries_transient_errors(mon
 
     assert provider.model == "gemini-3.8-flash"
     assert captured["http_options"].timeout == 23000
-    assert captured["http_options"].retry_options.attempts == 3
+    assert captured["http_options"].retry_options.attempts == 2
 
 @pytest.mark.parametrize(
     ("provider", "module_name", "class_name"),
