@@ -19,7 +19,7 @@ class GeminiProvider:
             api_key=settings.gemini_api_key,
             http_options=types.HttpOptions(
                 timeout=settings.provider_timeout_seconds * 1000,
-                retry_options=types.HttpRetryOptions(attempts=1),
+                retry_options=types.HttpRetryOptions(attempts=3),
             ),
         )
 
