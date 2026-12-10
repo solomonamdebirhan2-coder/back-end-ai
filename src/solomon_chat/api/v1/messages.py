@@ -43,6 +43,22 @@ def _provider_error_metadata(exc: Exception) -> tuple[int | None, str | int | No
     return status_code, provider_code
 
 
+def _provider_stream_error_message(status_code: int | None) -> str:
+    """Translate upstream failures into safe, actionable chat messages."""
+    if status_code == 429:
+        return (
+            "The AI provider is rate-limiting requests or its API quota is exhausted. "
+            "Wait a little and try again. If this continues, check your provider API quota and billing."
+        )
+    if status_code == 503:
+        return "The AI provider is temporarily unavailable. Please try again shortly."
+    if status_code in {401, 403}:
+        return "The AI provider rejected its API credentials or permissions. Please check the provider configuration."
+    if status_code in {500, 502, 504}:
+        return "The AI provider had a temporary server problem. Please try again shortly."
+    return "AI response interrupted. Please try again."
+
+
 def estimate_cost_usd(
     input_tokens: int | None,
     output_tokens: int | None,
