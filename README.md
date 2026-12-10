@@ -1,4 +1,4 @@
-﻿# Solomon Chat — AI Backend API
+# Solomon Chat — AI Backend API
 
 A modular, asynchronous AI chat backend built with **Python, FastAPI, SQLAlchemy, and Pydantic**. Solomon Chat provides authentication, user-owned conversations, persistent message history, AI provider integration, streamed responses, and usage guardrails.
 
@@ -258,3 +258,8 @@ No license has been declared yet. All rights are reserved unless a license is ad
 ---
 
 Built as a practical project for learning and demonstrating Python, backend engineering, API design, database systems, authentication, and AI integration.
+
+
+## Portfolio case study
+
+See [the Solomon Chat portfolio case study](docs/PORTFOLIO_CASE_STUDY.md) for the product overview, architecture, verified checks, current limitations, and future direction.

@@ -2,9 +2,9 @@ name: Solomon Chat CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/practice]
   pull_request:
-    branches: [main]
+    branches: [main, feature/practice]
 
 permissions:
   contents: read
