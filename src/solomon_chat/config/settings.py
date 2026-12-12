@@ -44,6 +44,9 @@ class Settings(BaseSettings):
         default_factory=lambda: ["localhost", "127.0.0.1", "testserver"]
     )
     cors_allowed_origins: list[str] = Field(default_factory=list)
+    # Shared secret that lets a trusted front-end proxy tell us the real browser IP.
+    # Unset (default) = never trust forwarded IP headers.
+    trusted_proxy_secret: str | None = Field(default=None, min_length=32)
 
     model_config = SettingsConfigDict(
         env_file=".env",

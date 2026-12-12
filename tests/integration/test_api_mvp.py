@@ -566,3 +566,46 @@ def test_stream_failure_after_partial_output_does_not_save_incomplete_answer(
             )
             assert failed_attempt.status == "failed"
             assert failed_attempt.error_code == "RuntimeError"
+
+
+def test_login_throttle_separates_users_behind_a_trusted_proxy(monkeypatch):
+    """Two different real IPs arriving through one proxy must not share a throttle bucket."""
+    from solomon_chat.api.v1 import auth as auth_api
+
+    secret = "p" * 40
+    monkeypatch.setattr(
+        auth_api,
+        "get_settings",
+        lambda: Settings(
+            max_login_attempts_per_email=50,
+            max_login_attempts_per_ip=2,
+            trusted_proxy_secret=secret,
+        ),
+    )
+
+    def proxied(ip: str) -> dict[str, str]:
+        return {"x-proxy-secret": secret, "x-client-ip": ip}
+
+    with TestClient(app, client=("192.0.2.50", 54330)) as client:
+        email, _headers = register(client)
+        for _ in range(2):
+            failed = client.post(
+                "/v1/auth/login",
+                json={"email": email, "password": "incorrect-password"},
+                headers=proxied("198.51.100.10"),
+            )
+            assert failed.status_code == 401
+
+        same_user_blocked = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+            headers=proxied("198.51.100.10"),
+        )
+        other_user_allowed = client.post(
+            "/v1/auth/login",
+            json={"email": email, "password": "safe-password-123"},
+            headers=proxied("198.51.100.11"),
+        )
+
+    assert same_user_blocked.status_code == 429
+    assert other_user_allowed.status_code == 200

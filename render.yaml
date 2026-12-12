@@ -28,6 +28,12 @@ services:
         value: https://solomon-chat-frontend.onrender.com
       - key: MICROSOFT_TENANT
         value: common
+      - key: GEMINI_API_KEY
+        sync: false
+      # Same value as PROXY_SHARED_SECRET on the frontend service (32+ characters).
+      # Lets the API trust the real browser IP that the frontend forwards.
+      - key: TRUSTED_PROXY_SECRET
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET

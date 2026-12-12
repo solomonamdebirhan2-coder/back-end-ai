@@ -24,6 +24,11 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
+class OAuthExchangeRequest(BaseModel):
+    # Defaults to "" so a missing code still gets the friendly 400 from the route.
+    code: str = ""
+
+
 class UserResponse(BaseModel):
     id: str
     email: str
